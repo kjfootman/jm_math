@@ -28,9 +28,10 @@
   - [ ] bound_uncheck 적용
 - [x] HGMRES 솔버 개발
   - [x] variation 구현
+- [ ] DQGMRES 솔버 개발
 - [x] Conjugate Gradient 솔버 개발
 - [x] Gauss-Seidel 솔버 bound check 해제
-- [ ] 각 솔버 별 initialize 매소드 추가
+- [x] 각 솔버 별 initialize 매소드 추가
 
 ## Preconditioner 개발
 - [x] Jacobi Preconditioner 개발

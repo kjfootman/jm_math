@@ -1,9 +1,13 @@
 #![allow(non_snake_case)]
+mod common;
+
 use jm_lib::{linear_algebra::preconditioner::Preconditioner, prelude::*};
 use std::time::Instant;
 
 fn main() -> Result<(), Error> {
-    env_logger::builder().is_test(false).try_init()?;
+    // env_logger::builder().is_test(false).try_init()?;
+    // common::init_env_logger();
+    common::init_env_logger()?;
 
     // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
     let M = CSRMatrix::from_mtx("resources/mtx/bcsstk18.mtx")?;

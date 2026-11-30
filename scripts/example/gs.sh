@@ -1,6 +1,6 @@
 #!/bin/bash
 
-EXAMPLE="gauss_seidel_demo"
+EXAMPLE="gs"
 
 BASE=$(dirname "$0")
 cd "$BASE/../.." || exit && pwd

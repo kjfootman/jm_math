@@ -19,6 +19,7 @@ thiserror = "2.0.18"
 approx = "0.5.1"
 divan = "0.1.21"
 env_logger = "0.11.11"
+jiff = "1.0.3"
 
 [[bench]]
 name = "linear_solver"

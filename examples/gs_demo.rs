@@ -1,11 +1,15 @@
 #![allow(non_snake_case)]
+mod common;
+
 use jm_lib::prelude::*;
 use std::time::Instant;
 
 fn main() -> Result<(), Error> {
-    env_logger::builder().is_test(false).try_init()?;
+    // env_logger::builder().is_test(false).try_init()?;
+    common::init_env_logger()?;
 
     let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
+    // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk18.mtx")?; // 수렴 실패
     let b = get_source(&M);
     let mut gs = msolver::GaussSeidelBuilder::new()
         .with_max_iter(5000)

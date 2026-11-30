@@ -24,5 +24,5 @@ pub enum Error {
     ParseFloat(#[from] std::num::ParseFloatError),
 
     #[error("Logger setting error: {0}")]
-    LoggerSetting(#[from] log::SetLoggerError),
+    LoggerInit(#[from] log::SetLoggerError),
 }
