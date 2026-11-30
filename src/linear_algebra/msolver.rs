@@ -1,11 +1,12 @@
 mod cg;
-mod gauss_seidel;
+mod dqgmres;
 mod gmres;
+mod gs;
 mod hgmres;
 
 pub use cg::ConjugateGradientBuilder;
-pub use gauss_seidel::GaussSeidelBuilder;
 pub use gmres::GmresBuilder;
+pub use gs::GaussSeidelBuilder;
 pub use hgmres::HgmresBuilder;
 
 use crate::{
