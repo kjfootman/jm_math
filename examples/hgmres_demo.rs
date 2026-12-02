@@ -10,7 +10,8 @@ fn main() -> Result<(), Error> {
     common::init_env_logger()?;
 
     // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
-    let M = CSRMatrix::from_mtx("resources/mtx/bcsstk18.mtx")?;
+    // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk18.mtx")?;
+    let M = CSRMatrix::from_mtx("resources/mtx/raefsky3.mtx")?;
     let b = get_source(&M);
     let mut hgmres = msolver::HgmresBuilder::new()
         .with_max_iter(500)

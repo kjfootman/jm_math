@@ -120,6 +120,7 @@ impl MSolver for Gmres {
 
                 // 5. Arnoldi process
                 let h = H.column_mut(j)?;
+                // TODO: 4-way fused로 변환
                 for i in 0..j + 1 {
                     let v = &V[i];
                     h[i] = w.dot(v)?;
@@ -160,12 +161,16 @@ impl MSolver for Gmres {
             triangular::solve_upper(H, g, y)?;
 
             // update solution
+            // r.fill(0.0);
+            // for i in 0..restart {
+            //     v = &mut V[i];
+            //     v.scale_assign(y[i]);
+            //     r.add_assign(v)?;
+            // }
+            //-----------------------------------------------------------------------------//
             r.fill(0.0);
-            for i in 0..restart {
-                v = &mut V[i];
-                v.scale_assign(y[i]);
-                r.add_assign(v)?;
-            }
+            r.scale_add_assign_many(&y[0..restart], &V[0..restart])?;
+            //-----------------------------------------------------------------------------//
 
             M.preconditioning(r, w)?;
             x.add_assign(w)?;
