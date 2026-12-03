@@ -95,26 +95,60 @@ impl MSolver for Dqgmres {
         }
 
         let mut v = &mut V[0];
-        let beta = v[0];
-
         v.calc_residual(b, A, x)?;
+
+        let beta = v.magnitude()?;
         v.scale_assign(beta.recip());
 
         while *residual > tol && *iter < max_iter {
             let j = *iter;
-            let vj = &V[j % window];
+            let slot = j % window;
+
+            let vj = &V[slot];
+
             w.csr_spmv2(A, vj)?;
 
-            // for i in 0..(j + 1).min(window - 1) {
-            for i in 0..j % window + 1 {
+            // Arnoldi process
+            let max_idx = (j + 1).min(window);
+            let diag_idx = j.min(window - 1);
+            for i in 0..max_idx {
                 let v = &V[i];
                 h[i] = w.dot(v)?;
                 w.scale_sub_assign(h[i], v)?;
             }
 
-            h[(j + 1).min(window - 1)] = w.magnitude()?;
+            h[max_idx] = w.magnitude()?;
 
             // H[j] 에 given's rotation 적용
+            for i in 0..diag_idx {
+                let h0 = h[i];
+                let h1 = h[i + 1];
+                let c = cos[i];
+                let s = sin[i];
+                (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
+            }
+
+            //             if h[max_idx].abs() < tol {
+            //                 #[cfg(debug_assertions)]
+            //                 log::debug!("lucky breakdown");
+            //
+            //                 break;
+            //             }
+
+            // v[j + 1] 업데이트
+            v = &mut V[(j + 1) % window];
+            v.scale(h[max_idx].recip(), w);
+
+            (cos[diag_idx], sin[diag_idx]) = givens::calc_givens_rotation(h[diag_idx], h[max_idx]);
+            (h[diag_idx], h[max_idx]) = givens::apply_givens_rotation(
+                h[diag_idx],
+                h[max_idx],
+                cos[diag_idx],
+                sin[diag_idx],
+            );
+
+            // g[max_idx] = -g[diag_idx] * sin[diag_idx];
+            // g[diag_idx] *= cos[diag_idx];
 
             // h.iter()
             //     .enumerate()
@@ -200,7 +234,7 @@ impl Workspace {
         // }
 
         if self.h.len() < window + 1 {
-            self.h.resize(window, 0.0);
+            self.h.resize(window + 1, 0.0);
         }
 
         if self.sin.len() < window {

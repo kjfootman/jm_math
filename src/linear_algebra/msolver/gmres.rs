@@ -120,7 +120,7 @@ impl MSolver for Gmres {
 
                 // 5. Arnoldi process
                 let h = H.column_mut(j)?;
-                // TODO: 4-way fused로 변환
+
                 for i in 0..j + 1 {
                     let v = &V[i];
                     h[i] = w.dot(v)?;
