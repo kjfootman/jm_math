@@ -77,12 +77,13 @@ impl MSolver for Dqgmres {
 
         let r = &mut workspace.r;
         let w = &mut workspace.w;
-        let v = &mut workspace.v;
+        let V = &mut workspace.V;
+        // let g = &mut wor;
         let mut g = 0.0;
         let h = &mut workspace.h;
         let cos = &mut workspace.cos;
         let sin = &mut workspace.sin;
-        let p = &mut workspace.p;
+        let P = &mut workspace.P;
 
         *iter = 0;
         *residual = f64::MAX;
@@ -93,21 +94,32 @@ impl MSolver for Dqgmres {
             ));
         }
 
+        let mut v = &mut V[0];
+        let beta = v[0];
+
+        v.calc_residual(b, A, x)?;
+        v.scale_assign(beta.recip());
+
         while *residual > tol && *iter < max_iter {
-            // 1. r0 = b - A * x0
-            v.calc_residual(b, A, x)?;
-
-            // 2. v = r0 / |r0|
-            v.scale_assign(v.magnitude()?.recip());
-            log::info!("mag: {}", v.magnitude()?);
-
             let j = *iter;
-            w.csr_spmv2(A, v)?;
-            for i in (*iter + 1).saturating_sub(self.window)..j + 1 {
-                // println!("{i}");
+            let vj = &V[j % window];
+            w.csr_spmv2(A, vj)?;
+
+            // for i in 0..(j + 1).min(window - 1) {
+            for i in 0..j % window + 1 {
+                let v = &V[i];
+                h[i] = w.dot(v)?;
+                w.scale_sub_assign(h[i], v)?;
             }
 
-            // log::debug!("[{}], {}", iter, j);
+            h[(j + 1).min(window - 1)] = w.magnitude()?;
+
+            // H[j] 에 given's rotation 적용
+
+            // h.iter()
+            //     .enumerate()
+            //     .for_each(|(i, v)| println!("h[{}]={}", i, v));
+            // println!();
 
             *iter += 1;
         }
@@ -166,11 +178,11 @@ impl DqgmresBuilder {
 struct Workspace {
     pub r: Vector,
     pub w: Vector,
-    pub v: Vector,
     pub h: Vec<f64>,
     pub sin: Vec<f64>,
     pub cos: Vec<f64>,
-    pub p: Vec<Vector>,
+    pub P: Vec<Vector>,
+    pub V: Vec<Vector>,
 }
 
 impl Workspace {
@@ -183,9 +195,9 @@ impl Workspace {
             self.w.resize(rows, 0.0);
         }
 
-        if self.v.len() < rows {
-            self.v.resize(rows, 0.0);
-        }
+        // if self.g.len() < window + 1 {
+        //     self.g.resize(window + 1, 0.0);
+        // }
 
         if self.h.len() < window + 1 {
             self.h.resize(window, 0.0);
@@ -197,6 +209,14 @@ impl Workspace {
 
         if self.cos.len() < window {
             self.cos.resize(window, 0.0);
+        }
+
+        if self.P.len() < window {
+            self.P.resize(window, Vector::new(rows));
+        }
+
+        if self.V.len() < window {
+            self.V.resize(window, Vector::new(rows));
         }
     }
 }
