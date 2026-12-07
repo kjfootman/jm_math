@@ -147,14 +147,6 @@ impl MSolver for Dqgmres {
                 sin[diag_idx],
             );
 
-            // g[max_idx] = -g[diag_idx] * sin[diag_idx];
-            // g[diag_idx] *= cos[diag_idx];
-
-            // h.iter()
-            //     .enumerate()
-            //     .for_each(|(i, v)| println!("h[{}]={}", i, v));
-            // println!();
-
             *iter += 1;
         }
 
