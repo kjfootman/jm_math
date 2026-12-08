@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use crate::{
     error::Error,
     linear_algebra::{
@@ -8,7 +10,7 @@ use crate::{
             dense::{DenseMatrix, DenseMatrixArgs, DenseMatrixRef, Layout},
         },
         msolver::MSolver,
-        preconditioner as pc, triangular,
+        preconditioner as pc,
         vector::Vector,
     },
 };
@@ -109,15 +111,18 @@ impl MSolver for Dqgmres {
             w.csr_spmv2(A, vj)?;
 
             // Arnoldi process
-            let max_idx = (j + 1).min(window);
-            let diag_idx = j.min(window - 1);
-            for i in 0..max_idx {
-                let v = &V[i];
+            let diag_idx = j.min(window);
+            let start_idx = diag_idx.saturating_sub(window - 1);
+            let subdiag_idx = diag_idx + 1;
+            println!("iter: {iter}");
+            for i in start_idx..subdiag_idx {
+                let v = &V[subdiag_idx.saturating_sub(window)];
                 h[i] = w.dot(v)?;
+                println!("h[{i}]");
                 w.scale_sub_assign(h[i], v)?;
             }
 
-            h[max_idx] = w.magnitude()?;
+            h[subdiag_idx] = w.magnitude()?;
 
             // H[j] 에 given's rotation 적용
             for i in 0..diag_idx {
@@ -128,7 +133,7 @@ impl MSolver for Dqgmres {
                 (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
             }
 
-            //             if h[max_idx].abs() < tol {
+            //             if h[subdiag_dix].abs() < tol {
             //                 #[cfg(debug_assertions)]
             //                 log::debug!("lucky breakdown");
             //
@@ -136,16 +141,17 @@ impl MSolver for Dqgmres {
             //             }
 
             // v[j + 1] 업데이트
-            v = &mut V[(j + 1) % window];
-            v.scale(h[max_idx].recip(), w);
+            // v = &mut V[(j + 1) % window];
+            // v.scale(h[subdiag_dix].recip(), w);
 
-            (cos[diag_idx], sin[diag_idx]) = givens::calc_givens_rotation(h[diag_idx], h[max_idx]);
-            (h[diag_idx], h[max_idx]) = givens::apply_givens_rotation(
-                h[diag_idx],
-                h[max_idx],
-                cos[diag_idx],
-                sin[diag_idx],
-            );
+            // (cos[diag_idx], sin[diag_idx]) =
+            //     givens::calc_givens_rotation(h[diag_idx], h[subdiag_dix]);
+            // (h[diag_idx], h[subdiag_dix]) = givens::apply_givens_rotation(
+            //     h[diag_idx],
+            //     h[subdiag_dix],
+            //     cos[diag_idx],
+            //     sin[diag_idx],
+            // );
 
             *iter += 1;
         }
@@ -207,8 +213,8 @@ struct Workspace {
     pub h: Vec<f64>,
     pub sin: Vec<f64>,
     pub cos: Vec<f64>,
-    pub P: Vec<Vector>,
-    pub V: Vec<Vector>,
+    pub P: VecDeque<Vector>,
+    pub V: VecDeque<Vector>,
 }
 
 impl Workspace {
@@ -225,8 +231,8 @@ impl Workspace {
         //     self.g.resize(window + 1, 0.0);
         // }
 
-        if self.h.len() < window + 1 {
-            self.h.resize(window + 1, 0.0);
+        if self.h.len() < window + 2 {
+            self.h.resize(window + 2, 0.0);
         }
 
         if self.sin.len() < window {
@@ -249,9 +255,11 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
-    use crate::{linear_algebra::preconditioner as pc, test_utils};
+    use crate::{error::Error, linear_algebra::preconditioner as pc, test_utils};
     use approx::assert_relative_eq;
+    use std::collections::VecDeque;
 
     #[test]
     fn dq_gmres() -> Result<(), Error> {
@@ -264,13 +272,47 @@ mod tests {
         let mut dqgmres = DqgmresBuilder::new()
             .with_max_iter(50)
             .with_tolerance(1E-7)
-            .with_window(4)
+            .with_window(2)
             .build();
 
         // dqgmres 솔버
         dqgmres.solve(&M, &pc::Idendity, &b, &mut x)?;
 
         //
+
+        Ok(())
+    }
+
+    #[test]
+    fn deque_test() -> Result<(), Error> {
+        let rows = 5;
+        let mut V = VecDeque::from(vec![
+            Vector::from(vec![1.0; rows]),
+            Vector::from(vec![2.0; rows]),
+            Vector::from(vec![3.0; rows]),
+        ]);
+
+        let v = V.get_mut(2).ok_or_else(|| {
+            Error::ValueError(" Failed to retrieve the element at index 2 from V. ".into())
+        })?;
+
+        // V[2] 변경 전
+        assert_relative_eq!(
+            v,
+            &mut Vector::from(vec![3.0; rows]),
+            epsilon = 1E-10,
+            max_relative = 1E-6
+        );
+
+        *v = Vector::new(rows);
+
+        // V[2] 변경 후
+        assert_relative_eq!(
+            v,
+            &mut Vector::from(vec![0.0; rows]),
+            epsilon = 1E-10,
+            max_relative = 1E-6
+        );
 
         Ok(())
     }
