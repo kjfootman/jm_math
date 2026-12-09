@@ -104,9 +104,15 @@ impl MSolver for Dqgmres {
 
         while *residual > tol && *iter < max_iter {
             let j = *iter;
-            let slot = j % window;
+            // let slot = j % window;
 
-            let vj = &V[slot];
+            // let vj = &V[slot];
+            let vj = V.get(j.min(window - 1)).ok_or_else(|| {
+                Error::ValueError(format!(
+                    "Failed to get the element of index {} from V",
+                    j.min(window - 1)
+                ))
+            })?;
 
             w.csr_spmv2(A, vj)?;
 
@@ -115,10 +121,13 @@ impl MSolver for Dqgmres {
             let start_idx = diag_idx.saturating_sub(window - 1);
             let subdiag_idx = diag_idx + 1;
             println!("iter: {iter}");
+            log::debug!(
+                "iter: {iter}, start_idx: {start_idx}, diag_idx: {diag_idx}, subdiag_idx: {subdiag_idx}"
+            );
             for i in start_idx..subdiag_idx {
-                let v = &V[subdiag_idx.saturating_sub(window)];
+                let v = &V[i - start_idx];
                 h[i] = w.dot(v)?;
-                println!("h[{i}]");
+                println!("h[{i}] = {}, v[{}]", h[i], i - start_idx);
                 w.scale_sub_assign(h[i], v)?;
             }
 
@@ -133,22 +142,51 @@ impl MSolver for Dqgmres {
                 (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
             }
 
-            //             if h[subdiag_dix].abs() < tol {
-            //                 #[cfg(debug_assertions)]
-            //                 log::debug!("lucky breakdown");
-            //
-            //                 break;
-            //             }
+            // if h[subdiag_idx].abs() < tol {
+            //     #[cfg(debug_assertions)]
+            //     log::debug!("lucky breakdown");
+
+            //     break;
+            // }
 
             // v[j + 1] 업데이트
-            // v = &mut V[(j + 1) % window];
-            // v.scale(h[subdiag_dix].recip(), w);
+            if j + 1 < window {
+                let v = V
+                    .get_mut(j + 1)
+                    .ok_or_else(|| Error::ValueError("".into()))?;
+
+                v.scale(h[subdiag_idx].recip(), w);
+            } else {
+                let mut v = V.pop_front().ok_or_else(|| {
+                    Error::ValueError("Failed to get the element of index 0 from V".into())
+                })?;
+
+                v.scale(h[subdiag_idx].recip(), w);
+
+                V.push_back(v);
+            }
+
+            // h.iter()
+            //     .enumerate()
+            //     .for_each(|(i, v)| println!("h[{i}] = {v}"));
+
+            if j + 1 < window {
+                (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
+            } else {
+                cos.pop_front();
+                sin.pop_front();
+
+                let (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
+
+                cos.push_back(c);
+                sin.push_back(s);
+            }
 
             // (cos[diag_idx], sin[diag_idx]) =
-            //     givens::calc_givens_rotation(h[diag_idx], h[subdiag_dix]);
-            // (h[diag_idx], h[subdiag_dix]) = givens::apply_givens_rotation(
+            //     givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
+            // (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
             //     h[diag_idx],
-            //     h[subdiag_dix],
+            //     h[subdiag_idx],
             //     cos[diag_idx],
             //     sin[diag_idx],
             // );
@@ -211,8 +249,8 @@ struct Workspace {
     pub r: Vector,
     pub w: Vector,
     pub h: Vec<f64>,
-    pub sin: Vec<f64>,
-    pub cos: Vec<f64>,
+    pub sin: VecDeque<f64>,
+    pub cos: VecDeque<f64>,
     pub P: VecDeque<Vector>,
     pub V: VecDeque<Vector>,
 }
@@ -272,6 +310,7 @@ mod tests {
         let mut dqgmres = DqgmresBuilder::new()
             .with_max_iter(50)
             .with_tolerance(1E-7)
+            // .with_window(3)
             .with_window(2)
             .build();
 
