@@ -149,12 +149,12 @@ impl MSolver for Dqgmres {
                 (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
             }
 
-            if h[subdiag_idx].abs() < tol {
-                #[cfg(debug_assertions)]
-                log::debug!("lucky breakdown");
-
-                break;
-            }
+            //             if h[subdiag_idx].abs() < tol {
+            //                 #[cfg(debug_assertions)]
+            //                 log::debug!("lucky breakdown");
+            //
+            //                 break;
+            //             }
 
             // v[j + 1] 업데이트
             if j < window - 1 {
@@ -174,7 +174,7 @@ impl MSolver for Dqgmres {
                 V.push_back(v);
             }
 
-            if j < window + 1 {
+            if j < window {
                 (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
             } else {
                 cos.pop_front();
@@ -202,8 +202,8 @@ impl MSolver for Dqgmres {
             (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
                 h[diag_idx],
                 h[subdiag_idx],
-                cos[j.min(window)],
-                sin[j.min(window)],
+                cos[j.min(window - 1)],
+                sin[j.min(window - 1)],
             );
 
             h.iter()
@@ -292,16 +292,16 @@ impl Workspace {
             self.h.resize(window + 2, 0.0);
         }
 
-        if self.sin.len() < window + 1 {
-            self.sin.resize(window + 1, 0.0);
+        if self.sin.len() < window {
+            self.sin.resize(window, 0.0);
         }
 
-        if self.cos.len() < window + 1 {
-            self.cos.resize(window + 1, 0.0);
+        if self.cos.len() < window {
+            self.cos.resize(window, 0.0);
         }
 
-        if self.P.len() < window + 1 {
-            self.P.resize(window + 1, Vector::new(rows));
+        if self.P.len() < window {
+            self.P.resize(window, Vector::new(rows));
         }
 
         if self.V.len() < window {
