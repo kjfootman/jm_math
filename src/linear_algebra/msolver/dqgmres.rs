@@ -96,7 +96,7 @@ impl MSolver for Dqgmres {
             ));
         }
 
-        let mut v = &mut V[0];
+        let v = &mut V[0];
         v.calc_residual(b, A, x)?;
 
         let beta = v.magnitude()?;
@@ -120,18 +120,25 @@ impl MSolver for Dqgmres {
             let diag_idx = j.min(window);
             let start_idx = diag_idx.saturating_sub(window - 1);
             let subdiag_idx = diag_idx + 1;
+
             println!("iter: {iter}");
             log::debug!(
                 "iter: {iter}, start_idx: {start_idx}, diag_idx: {diag_idx}, subdiag_idx: {subdiag_idx}"
             );
+
+            // h[0..start_idx].fill(0.0);
+            h.fill(0.0);
             for i in start_idx..subdiag_idx {
                 let v = &V[i - start_idx];
                 h[i] = w.dot(v)?;
-                println!("h[{i}] = {}, v[{}]", h[i], i - start_idx);
+                // println!("h[{i}] = {}, v[{}]", h[i], i - start_idx);
                 w.scale_sub_assign(h[i], v)?;
             }
 
             h[subdiag_idx] = w.magnitude()?;
+            // w.iter()
+            //     .enumerate()
+            //     .for_each(|(i, v)| println!("w[{i}] = {v}"));
 
             // H[j] 에 given's rotation 적용
             for i in 0..diag_idx {
@@ -150,10 +157,10 @@ impl MSolver for Dqgmres {
             // }
 
             // v[j + 1] 업데이트
-            if j + 1 < window {
-                let v = V
-                    .get_mut(j + 1)
-                    .ok_or_else(|| Error::ValueError("".into()))?;
+            if j < window - 1 {
+                let v = V.get_mut(j + 1).ok_or_else(|| {
+                    Error::ValueError(format!("Failed to get the element of index {} from V", j))
+                })?;
 
                 v.scale(h[subdiag_idx].recip(), w);
             } else {
@@ -161,16 +168,13 @@ impl MSolver for Dqgmres {
                     Error::ValueError("Failed to get the element of index 0 from V".into())
                 })?;
 
+                // h[subdiag_idx] != 0
                 v.scale(h[subdiag_idx].recip(), w);
 
                 V.push_back(v);
             }
 
-            // h.iter()
-            //     .enumerate()
-            //     .for_each(|(i, v)| println!("h[{i}] = {v}"));
-
-            if j + 1 < window {
+            if j < window + 1 {
                 (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
             } else {
                 cos.pop_front();
@@ -182,6 +186,10 @@ impl MSolver for Dqgmres {
                 sin.push_back(s);
             }
 
+            cos.iter().for_each(|v| print!("{v} "));
+            sin.iter().for_each(|v| print!("{v} "));
+            println!();
+
             // (cos[diag_idx], sin[diag_idx]) =
             //     givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
             // (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
@@ -190,6 +198,17 @@ impl MSolver for Dqgmres {
             //     cos[diag_idx],
             //     sin[diag_idx],
             // );
+
+            (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
+                h[diag_idx],
+                h[subdiag_idx],
+                cos[j.min(window)],
+                sin[j.min(window)],
+            );
+
+            h.iter()
+                .enumerate()
+                .for_each(|(i, v)| println!("h[{i}] = {v}"));
 
             *iter += 1;
         }
@@ -273,16 +292,16 @@ impl Workspace {
             self.h.resize(window + 2, 0.0);
         }
 
-        if self.sin.len() < window {
-            self.sin.resize(window, 0.0);
+        if self.sin.len() < window + 1 {
+            self.sin.resize(window + 1, 0.0);
         }
 
-        if self.cos.len() < window {
-            self.cos.resize(window, 0.0);
+        if self.cos.len() < window + 1 {
+            self.cos.resize(window + 1, 0.0);
         }
 
-        if self.P.len() < window {
-            self.P.resize(window, Vector::new(rows));
+        if self.P.len() < window + 1 {
+            self.P.resize(window + 1, Vector::new(rows));
         }
 
         if self.V.len() < window {
@@ -308,7 +327,8 @@ mod tests {
         let mut x = Vector::new(M.cols());
 
         let mut dqgmres = DqgmresBuilder::new()
-            .with_max_iter(50)
+            // .with_max_iter(50)
+            .with_max_iter(5)
             .with_tolerance(1E-7)
             // .with_window(3)
             .with_window(2)
