@@ -149,12 +149,12 @@ impl MSolver for Dqgmres {
                 (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
             }
 
-            // if h[subdiag_idx].abs() < tol {
-            //     #[cfg(debug_assertions)]
-            //     log::debug!("lucky breakdown");
+            if h[subdiag_idx].abs() < tol {
+                #[cfg(debug_assertions)]
+                log::debug!("lucky breakdown");
 
-            //     break;
-            // }
+                break;
+            }
 
             // v[j + 1] 업데이트
             if j < window - 1 {
