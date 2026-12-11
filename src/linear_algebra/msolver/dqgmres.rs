@@ -100,6 +100,7 @@ impl MSolver for Dqgmres {
         v.calc_residual(b, A, x)?;
 
         let beta = v.magnitude()?;
+        let gamma = beta;
         v.scale_assign(beta.recip());
 
         while *residual > tol && *iter < max_iter {
@@ -149,12 +150,18 @@ impl MSolver for Dqgmres {
                 (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
             }
 
-            //             if h[subdiag_idx].abs() < tol {
-            //                 #[cfg(debug_assertions)]
-            //                 log::debug!("lucky breakdown");
-            //
-            //                 break;
-            //             }
+            if h[subdiag_idx].abs() < tol {
+                #[cfg(debug_assertions)]
+                log::debug!("lucky breakdown");
+
+                println!("---");
+                h.iter()
+                    .enumerate()
+                    .for_each(|(i, v)| println!("h[{i}] = {v}"));
+
+                // solution update
+                break;
+            }
 
             // v[j + 1] 업데이트
             if j < window - 1 {
@@ -186,9 +193,9 @@ impl MSolver for Dqgmres {
                 sin.push_back(s);
             }
 
-            cos.iter().for_each(|v| print!("{v} "));
-            sin.iter().for_each(|v| print!("{v} "));
-            println!();
+            // cos.iter().for_each(|v| print!("{v} "));
+            // sin.iter().for_each(|v| print!("{v} "));
+            // println!();
 
             // (cos[diag_idx], sin[diag_idx]) =
             //     givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
