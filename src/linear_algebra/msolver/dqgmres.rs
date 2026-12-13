@@ -105,9 +105,6 @@ impl MSolver for Dqgmres {
 
         while *residual > tol && *iter < max_iter {
             let j = *iter;
-            // let slot = j % window;
-
-            // let vj = &V[slot];
             let vj = V.get(j.min(window - 1)).ok_or_else(|| {
                 Error::ValueError(format!(
                     "Failed to get the element of index {} from V",
@@ -115,6 +112,7 @@ impl MSolver for Dqgmres {
                 ))
             })?;
 
+            // w = A * v[j]
             w.csr_spmv2(A, vj)?;
 
             // Arnoldi process
@@ -137,9 +135,6 @@ impl MSolver for Dqgmres {
             }
 
             h[subdiag_idx] = w.magnitude()?;
-            // w.iter()
-            //     .enumerate()
-            //     .for_each(|(i, v)| println!("w[{i}] = {v}"));
 
             // H[j] 에 given's rotation 적용
             for i in 0..diag_idx {
@@ -181,30 +176,30 @@ impl MSolver for Dqgmres {
                 V.push_back(v);
             }
 
+            // h[subdiag_idx]에 givens rotation 적용 (R 행렬 업데이트 완료)
+            // residual, gamma 업데이트
+            let (c, s);
             if j < window {
-                (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
+                // (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
+                (c, s) = givens::calc_givens_rotation(h[j], h[j + 1]);
+                (cos[j], sin[j]) = (c, s);
                 // gamma 업데이트
-                *residual = (gamma * sin[j]).abs() / b_mag;
-                gamma *= -sin[j];
+                // *residual = (gamma * sin[j]).abs() / b_mag;
+                // gamma *= -sin[j];
             } else {
                 cos.pop_front();
                 sin.pop_front();
 
-                let (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
+                // let (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
+                (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
 
                 cos.push_back(c);
                 sin.push_back(s);
 
                 // gamma 업데이트
-                *residual = (gamma * s).abs() / b_mag;
-                gamma *= -s;
+                // *residual = (gamma * s).abs() / b_mag;
+                // gamma *= -s;
             }
-            println!("gamma: {gamma}");
-            println!("residual: {:.4E}", residual);
-
-            // cos.iter().for_each(|v| print!("{v} "));
-            // sin.iter().for_each(|v| print!("{v} "));
-            // println!();
 
             (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
                 h[diag_idx],
@@ -212,6 +207,25 @@ impl MSolver for Dqgmres {
                 cos[j.min(window - 1)],
                 sin[j.min(window - 1)],
             );
+
+            *residual = (gamma * s).abs() / b_mag;
+            gamma *= -s;
+
+            // p 벡터 업데이트
+            if j < window {
+                // let p = P.get(j).ok_or_else(|| Error::ValueError("".into()))?;
+                let p = V.get_mut(j).ok_or_else(|| Error::ValueError("".into()))?;
+                //--------------------------------------------------------
+                // FIX: make_contiguous 적용 필요
+                // p.scale_sub_assign_many 적용 필요
+                let tmp = &P.make_contiguous()[0..j];
+                // let tmp = &P[0..j]; // VecDeque 범위 지원 없음
+                p.scale_add_assign_many(&h[0..j], tmp)?;
+                println!();
+                //--------------------------------------------------------
+            } else {
+                let p = P.pop_back().ok_or_else(|| Error::ValueError("".into()))?;
+            }
 
             h.iter()
                 .enumerate()
