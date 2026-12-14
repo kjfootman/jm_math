@@ -1,5 +1,3 @@
-use std::collections::VecDeque;
-
 use crate::{
     error::Error,
     linear_algebra::{
@@ -14,6 +12,7 @@ use crate::{
         vector::Vector,
     },
 };
+use std::collections::VecDeque;
 
 #[derive(Debug)]
 pub struct Dqgmres {
@@ -212,19 +211,22 @@ impl MSolver for Dqgmres {
             gamma *= -s;
 
             // p 벡터 업데이트
-            if j < window {
-                // let p = P.get(j).ok_or_else(|| Error::ValueError("".into()))?;
-                let p = V.get_mut(j).ok_or_else(|| Error::ValueError("".into()))?;
-                //--------------------------------------------------------
-                // FIX: make_contiguous 적용 필요
-                // p.scale_sub_assign_many 적용 필요
-                let tmp = &P.make_contiguous()[0..j];
-                // let tmp = &P[0..j]; // VecDeque 범위 지원 없음
-                p.scale_add_assign_many(&h[0..j], tmp)?;
-                println!();
-                //--------------------------------------------------------
+            // FIX: make_contiguous 적용 필요
+            // VecDeque 범위 지원 없음
+            // if j < window {
+            if j < subdiag_idx {
+                println!("P.len({})", P.len());
+                // FIX: P배열 길이 3, V 배열 길이 2 --> 같은 인덱스를 사용할 경우 문제 발생
+                let p = V.get_mut(j).ok_or_else(|| {
+                    Error::ValueError(format!(
+                        "iter: {iter} - Failed to get the element of index {j} from V",
+                    ))
+                })?;
+                let ps = &P.make_contiguous()[0..j];
+                p.scale_sub_assign_many(&h[0..j], ps)?;
             } else {
-                let p = P.pop_back().ok_or_else(|| Error::ValueError("".into()))?;
+                let ps = &P.make_contiguous()[0..diag_idx];
+                r.scale_sub_assign_many(&h[0..diag_idx], ps)?;
             }
 
             h.iter()
@@ -321,8 +323,8 @@ impl Workspace {
             self.cos.resize(window, 0.0);
         }
 
-        if self.P.len() < window {
-            self.P.resize(window, Vector::new(rows));
+        if self.P.len() < window + 1 {
+            self.P.resize(window + 1, Vector::new(rows));
         }
 
         if self.V.len() < window {
