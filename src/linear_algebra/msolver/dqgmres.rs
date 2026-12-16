@@ -211,37 +211,42 @@ impl MSolver for Dqgmres {
             gamma *= -s;
 
             // p 벡터 업데이트
-            // FIX: make_contiguous 적용 필요
-            // VecDeque 범위 지원 없음
-            // if j < window {
-            if j < subdiag_idx {
-                let v_idx = j.min(window - 2);
-                // FIX: p를 업데이트 할 경우 V가 변경 됨
-                let p = V.get_mut(v_idx).ok_or_else(|| {
-                    Error::ValueError(format!(
-                        "iter: {iter} - Failed to get the element of index {j} from V",
-                    ))
-                })?;
-                // let p = P.get_mut(j).ok_or_else(|| {
-                //     Error::ValueError(format!(
-                //         "iter: {iter} - Failed to get the element of index {j} from P",
-                //     ))
-                // })?;
-                let ps = &P.make_contiguous()[0..j];
-                p.scale_sub_assign_many(&h[0..j], ps)?;
-                p.div_assign(h[j]);
-                println!();
-            } else {
-                let mut p = V.pop_front().ok_or_else(|| {
-                    Error::ValueError(
-                        "iter: {iter} - Failed to get the firts element from V".into(),
-                    )
-                })?;
-                let ps = &P.make_contiguous()[0..diag_idx];
-                p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
-                p.div_assign(h[j]);
-                P.push_back(p);
-            }
+            // let mut p = P.pop_front().ok_or_else(|| {
+            //     Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
+            // })?;
+            // p.fill(0.0); // TODO: copy_from_slice로 최적화 필요
+            let ps = &P.make_contiguous()[(window - 1).saturating_sub(j)..];
+            println!("test_idx: {}", window.saturating_sub(j));
+
+            // if j < subdiag_idx {
+            //     let v_idx = j.min(window - 2);
+            //     // FIX: p를 업데이트 할 경우 V가 변경 됨
+            //     // let p = V.get_mut(v_idx).ok_or_else(|| {
+            //     //     Error::ValueError(format!(
+            //     //         "iter: {iter} - Failed to get the element of index {j} from V",
+            //     //     ))
+            //     // })?;
+            //     // let p = P.get_mut(j).ok_or_else(|| {
+            //     //     Error::ValueError(format!(
+            //     //         "iter: {iter} - Failed to get the element of index {j} from P",
+            //     //     ))
+            //     // })?;
+            //     // let ps = &P.make_contiguous()[0..j];
+            //     let ps = &P.make_contiguous()[window - j - 1..];
+            //     p.scale_sub_assign_many(&h[0..j], ps)?;
+            //     p.div_assign(h[j]);
+            //     println!();
+            // } else {
+            //     let mut p = V.pop_front().ok_or_else(|| {
+            //         Error::ValueError(
+            //             "iter: {iter} - Failed to get the firts element from V".into(),
+            //         )
+            //     })?;
+            //     let ps = &P.make_contiguous()[0..diag_idx];
+            //     p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
+            //     p.div_assign(h[j]);
+            //     P.push_back(p);
+            // }
 
             h.iter()
                 .enumerate()
