@@ -95,7 +95,8 @@ impl MSolver for Dqgmres {
             ));
         }
 
-        let v = &mut V[0];
+        // let v = &mut V[0];
+        let v = &mut V[window - 1];
         v.calc_residual(b, A, x)?;
 
         let beta = v.magnitude()?;
@@ -128,6 +129,7 @@ impl MSolver for Dqgmres {
             h.fill(0.0);
             for i in start_idx..subdiag_idx {
                 let v = &V[i - start_idx];
+                // let v = &V[];
                 h[i] = w.dot(v)?;
                 // println!("h[{i}] = {}, v[{}]", h[i], i - start_idx);
                 w.scale_sub_assign(h[i], v)?;
@@ -158,22 +160,30 @@ impl MSolver for Dqgmres {
             }
 
             // v[j + 1] 업데이트
-            if j < window - 1 {
-                let v = V.get_mut(j + 1).ok_or_else(|| {
-                    Error::ValueError(format!("Failed to get the element of index {} from V", j))
-                })?;
+            let mut v = V.pop_front().ok_or_else(|| {
+                Error::ValueError("Failed to get the element of index 0 from V".into())
+            })?;
+            // h[subdiag_idx] != 0
+            v.scale(h[subdiag_idx].recip(), w);
 
-                v.scale(h[subdiag_idx].recip(), w);
-            } else {
-                let mut v = V.pop_front().ok_or_else(|| {
-                    Error::ValueError("Failed to get the element of index 0 from V".into())
-                })?;
+            V.push_back(v);
 
-                // h[subdiag_idx] != 0
-                v.scale(h[subdiag_idx].recip(), w);
-
-                V.push_back(v);
-            }
+            //             if j < window - 1 {
+            //                 let v = V.get_mut(j + 1).ok_or_else(|| {
+            //                     Error::ValueError(format!("Failed to get the element of index {} from V", j))
+            //                 })?;
+            //
+            //                 v.scale(h[subdiag_idx].recip(), w);
+            //             } else {
+            //                 let mut v = V.pop_front().ok_or_else(|| {
+            //                     Error::ValueError("Failed to get the element of index 0 from V".into())
+            //                 })?;
+            //
+            //                 // h[subdiag_idx] != 0
+            //                 v.scale(h[subdiag_idx].recip(), w);
+            //
+            //                 V.push_back(v);
+            //             }
 
             // h[subdiag_idx]에 givens rotation 적용 (R 행렬 업데이트 완료)
             // residual, gamma 업데이트
@@ -182,9 +192,6 @@ impl MSolver for Dqgmres {
                 // (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
                 (c, s) = givens::calc_givens_rotation(h[j], h[j + 1]);
                 (cos[j], sin[j]) = (c, s);
-                // gamma 업데이트
-                // *residual = (gamma * sin[j]).abs() / b_mag;
-                // gamma *= -sin[j];
             } else {
                 cos.pop_front();
                 sin.pop_front();
@@ -194,10 +201,6 @@ impl MSolver for Dqgmres {
 
                 cos.push_back(c);
                 sin.push_back(s);
-
-                // gamma 업데이트
-                // *residual = (gamma * s).abs() / b_mag;
-                // gamma *= -s;
             }
 
             (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
@@ -211,12 +214,14 @@ impl MSolver for Dqgmres {
             gamma *= -s;
 
             // p 벡터 업데이트
-            // let mut p = P.pop_front().ok_or_else(|| {
-            //     Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
-            // })?;
-            // p.fill(0.0); // TODO: copy_from_slice로 최적화 필요
-            let ps = &P.make_contiguous()[(window - 1).saturating_sub(j)..];
-            println!("test_idx: {}", window.saturating_sub(j));
+            //             let mut p = P.pop_front().ok_or_else(|| {
+            //                 Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
+            //             })?;
+            //             p.fill(0.0); // TODO: copy_from_slice로 최적화 필요
+            //
+            //             let ps = &P.make_contiguous()[window.saturating_sub(j)..];
+            //             p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
+            //             println!();
 
             // if j < subdiag_idx {
             //     let v_idx = j.min(window - 2);
