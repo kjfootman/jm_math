@@ -12,7 +12,7 @@ use crate::{
         vector::Vector,
     },
 };
-use std::collections::VecDeque;
+use std::{collections::VecDeque, ops::DivAssign};
 
 #[derive(Debug)]
 pub struct Dqgmres {
@@ -215,18 +215,32 @@ impl MSolver for Dqgmres {
             // VecDeque 범위 지원 없음
             // if j < window {
             if j < subdiag_idx {
-                println!("P.len({})", P.len());
-                // FIX: P배열 길이 3, V 배열 길이 2 --> 같은 인덱스를 사용할 경우 문제 발생
-                let p = V.get_mut(j).ok_or_else(|| {
+                let v_idx = j.min(window - 2);
+                // FIX: p를 업데이트 할 경우 V가 변경 됨
+                let p = V.get_mut(v_idx).ok_or_else(|| {
                     Error::ValueError(format!(
                         "iter: {iter} - Failed to get the element of index {j} from V",
                     ))
                 })?;
+                // let p = P.get_mut(j).ok_or_else(|| {
+                //     Error::ValueError(format!(
+                //         "iter: {iter} - Failed to get the element of index {j} from P",
+                //     ))
+                // })?;
                 let ps = &P.make_contiguous()[0..j];
                 p.scale_sub_assign_many(&h[0..j], ps)?;
+                p.div_assign(h[j]);
+                println!();
             } else {
+                let mut p = V.pop_front().ok_or_else(|| {
+                    Error::ValueError(
+                        "iter: {iter} - Failed to get the firts element from V".into(),
+                    )
+                })?;
                 let ps = &P.make_contiguous()[0..diag_idx];
-                r.scale_sub_assign_many(&h[0..diag_idx], ps)?;
+                p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
+                p.div_assign(h[j]);
+                P.push_back(p);
             }
 
             h.iter()
