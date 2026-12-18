@@ -65,7 +65,7 @@ impl MSolver for Dqgmres {
         let (m, n) = (A.rows(), A.cols());
         let iter = &mut self.iter;
         let residual = &mut self.residual;
-        let mut window = self.window;
+        let window = self.window;
         let tol = self.tolerance;
         let max_iter = self.max_iter;
         let b_mag = b.magnitude()?;
@@ -76,11 +76,8 @@ impl MSolver for Dqgmres {
         let workspace = &mut self.workspace;
         workspace.set_workspace(m, window);
 
-        let r = &mut workspace.r;
         let w = &mut workspace.w;
         let V = &mut workspace.V;
-        // let g = &mut wor;
-        let mut g = 0.0;
         let h = &mut workspace.h;
         let cos = &mut workspace.cos;
         let sin = &mut workspace.sin;
@@ -130,26 +127,18 @@ impl MSolver for Dqgmres {
 
                 h[h_idx] = w.dot(v)?;
                 w.scale_sub_assign(h[h_idx], v)?;
-                // println!("--||{i} --> h_idx: {h_idx} --> v_idx: {v_idx}");
             }
 
             h[subdiag_idx] = w.magnitude()?;
 
             // H[j] 에 given's rotation 적용
-            // for i in 0..diag_idx {
-            //     let h0 = h[i];
-            //     let h1 = h[i + 1];
-            //     let c = cos[i];
-            //     let s = sin[i];
-            //     (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
-            // }
             for i in 0..diag_idx {
                 let idx = i + window.saturating_sub(j);
-                // println!("idx: {idx}, j: {j}");
                 let c = cos[idx];
                 let s = sin[idx];
                 let h0 = h[i];
                 let h1 = h[i + 1];
+
                 (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
             }
 
@@ -177,88 +166,66 @@ impl MSolver for Dqgmres {
 
             // given's rotation 회전각 계산
             let (c, s);
-            // if j < window {
-            //     (c, s) = givens::calc_givens_rotation(h[j], h[j + 1]);
-            //     (cos[j], sin[j]) = (c, s);
-            // } else {
-            //     cos.pop_front();
-            //     sin.pop_front();
-            //     (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
-
-            //     cos.push_back(c);
-            //     sin.push_back(s);
-            // }
             cos.pop_front();
             sin.pop_front();
+
             (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
-            // println!("c: {c:.4}, s: {s:.4}");
+
             cos.push_back(c);
             sin.push_back(s);
 
-            // print cos array
-            // cos.iter()
-            //     .enumerate()
-            //     .for_each(|(i, v)| println!("cos[{i}]: {v:.4}"));
-
-            // (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
-            //     h[diag_idx],
-            //     h[subdiag_idx],
-            //     cos[j.min(window - 1)],
-            //     sin[j.min(window - 1)],
-            // );
             (h[diag_idx], h[subdiag_idx]) =
                 givens::apply_givens_rotation(h[diag_idx], h[subdiag_idx], c, s);
+
+            // R 벡터 출력
+            // #[cfg(test)]
+            // h.iter()
+            //     .enumerate()
+            //     .for_each(|(i, v)| println!("h[{i}] = {v}"));
 
             *residual = (gamma * s).abs() / b_mag;
             gamma *= -s;
 
             // p 벡터 업데이트
-            //             let mut p = P.pop_front().ok_or_else(|| {
-            //                 Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
-            //             })?;
-            //             p.fill(0.0); // TODO: copy_from_slice로 최적화 필요
-            //
-            //             let ps = &P.make_contiguous()[window.saturating_sub(j)..];
-            //             p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
-            //             println!();
+            let v = V.get(window - 2).ok_or_else(|| {
+                Error::ValueError(format!(
+                    "Failed to get the element of index {} from P ",
+                    window - 2
+                ))
+            })?;
 
-            // if j < subdiag_idx {
-            //     let v_idx = j.min(window - 2);
-            //     // FIX: p를 업데이트 할 경우 V가 변경 됨
-            //     // let p = V.get_mut(v_idx).ok_or_else(|| {
-            //     //     Error::ValueError(format!(
-            //     //         "iter: {iter} - Failed to get the element of index {j} from V",
-            //     //     ))
-            //     // })?;
-            //     // let p = P.get_mut(j).ok_or_else(|| {
-            //     //     Error::ValueError(format!(
-            //     //         "iter: {iter} - Failed to get the element of index {j} from P",
-            //     //     ))
-            //     // })?;
-            //     // let ps = &P.make_contiguous()[0..j];
-            //     let ps = &P.make_contiguous()[window - j - 1..];
-            //     p.scale_sub_assign_many(&h[0..j], ps)?;
-            //     p.div_assign(h[j]);
+            // v 벡터 출력
+            // #[cfg(test)]
+            // {
+            //     println!("{}", "-".repeat(10));
+            //     v.iter()
+            //         .enumerate()
+            //         .for_each(|(i, v)| println!("v[{i}] = {v:>7.4}"));
             //     println!();
-            // } else {
-            //     let mut p = V.pop_front().ok_or_else(|| {
-            //         Error::ValueError(
-            //             "iter: {iter} - Failed to get the firts element from V".into(),
-            //         )
-            //     })?;
-            //     let ps = &P.make_contiguous()[0..diag_idx];
-            //     p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
-            //     p.div_assign(h[j]);
-            //     P.push_back(p);
             // }
 
-            h.iter()
-                .enumerate()
-                .for_each(|(i, v)| println!("h[{i}] = {v}"));
+            let mut p = P.pop_front().ok_or_else(|| {
+                Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
+            })?;
+            p.copy_from_slice(v);
+
+            let ps = &P.make_contiguous()[window.saturating_sub(j)..];
+            p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
+            p.div_assign(h[diag_idx]);
+
+            // p 벡터 출력
+            // #[cfg(test)]
+            // {
+            //     println!("{}", "-".repeat(10));
+            //     p.iter()
+            //         .enumerate()
+            //         .for_each(|(i, v)| println!("p[{i}] = {v:>7.4}"));
+            //     println!();
+            // }
+
+            P.push_back(p);
 
             *iter += 1;
-
-            println!();
         }
 
         Ok(())
@@ -313,7 +280,7 @@ impl DqgmresBuilder {
 
 #[derive(Debug, Default)]
 struct Workspace {
-    pub r: Vector,
+    // pub r: Vector,
     pub w: Vector,
     pub h: Vec<f64>,
     pub sin: VecDeque<f64>,
@@ -324,17 +291,13 @@ struct Workspace {
 
 impl Workspace {
     pub fn set_workspace(&mut self, rows: usize, window: usize) {
-        if self.r.len() < rows {
-            self.r.resize(rows, 0.0);
-        }
+        // if self.r.len() < rows {
+        //     self.r.resize(rows, 0.0);
+        // }
 
         if self.w.len() < rows {
             self.w.resize(rows, 0.0);
         }
-
-        // if self.g.len() < window + 1 {
-        //     self.g.resize(window + 1, 0.0);
-        // }
 
         if self.h.len() < window + 2 {
             self.h.resize(window + 2, 0.0);
@@ -378,8 +341,8 @@ mod tests {
             // .with_max_iter(50)
             .with_max_iter(5)
             .with_tolerance(1E-7)
-            .with_window(3)
-            // .with_window(2)
+            // .with_window(3)
+            .with_window(2)
             .build();
 
         // dqgmres 솔버
