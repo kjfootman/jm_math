@@ -105,12 +105,9 @@ impl MSolver for Dqgmres {
 
         while *residual > tol && *iter < max_iter {
             let j = *iter;
-            let vj = V.get(j.min(window - 1)).ok_or_else(|| {
-                Error::ValueError(format!(
-                    "Failed to get the element of index {} from V",
-                    j.min(window - 1)
-                ))
-            })?;
+            let vj = V
+                .back()
+                .ok_or_else(|| Error::ValueError("Failed to get the last element from V".into()))?;
 
             // w = A * v[j]
             w.csr_spmv2(A, vj)?;
@@ -125,14 +122,15 @@ impl MSolver for Dqgmres {
                 "iter: {iter}, start_idx: {start_idx}, diag_idx: {diag_idx}, subdiag_idx: {subdiag_idx}"
             );
 
-            // h[0..start_idx].fill(0.0);
             h.fill(0.0);
-            for i in start_idx..subdiag_idx {
-                let v = &V[i - start_idx];
-                // let v = &V[];
-                h[i] = w.dot(v)?;
-                // println!("h[{i}] = {}, v[{}]", h[i], i - start_idx);
-                w.scale_sub_assign(h[i], v)?;
+            for i in 0..(j + 1).min(window) {
+                let h_idx = start_idx + i;
+                let v_idx = i + (window - 1).saturating_sub(j);
+                let v = &V[v_idx];
+
+                h[h_idx] = w.dot(v)?;
+                w.scale_sub_assign(h[h_idx], v)?;
+                // println!("--||{i} --> h_idx: {h_idx} --> v_idx: {v_idx}");
             }
 
             h[subdiag_idx] = w.magnitude()?;
@@ -168,25 +166,7 @@ impl MSolver for Dqgmres {
 
             V.push_back(v);
 
-            //             if j < window - 1 {
-            //                 let v = V.get_mut(j + 1).ok_or_else(|| {
-            //                     Error::ValueError(format!("Failed to get the element of index {} from V", j))
-            //                 })?;
-            //
-            //                 v.scale(h[subdiag_idx].recip(), w);
-            //             } else {
-            //                 let mut v = V.pop_front().ok_or_else(|| {
-            //                     Error::ValueError("Failed to get the element of index 0 from V".into())
-            //                 })?;
-            //
-            //                 // h[subdiag_idx] != 0
-            //                 v.scale(h[subdiag_idx].recip(), w);
-            //
-            //                 V.push_back(v);
-            //             }
-
-            // h[subdiag_idx]에 givens rotation 적용 (R 행렬 업데이트 완료)
-            // residual, gamma 업데이트
+            // given's rotation 회전각 계산
             let (c, s);
             if j < window {
                 // (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
@@ -258,6 +238,8 @@ impl MSolver for Dqgmres {
                 .for_each(|(i, v)| println!("h[{i}] = {v}"));
 
             *iter += 1;
+
+            println!();
         }
 
         Ok(())
