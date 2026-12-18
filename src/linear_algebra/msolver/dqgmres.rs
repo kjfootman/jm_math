@@ -5,7 +5,7 @@ use crate::{
         matrix::{
             Matrix,
             csr::CSRMatrix,
-            dense::{DenseMatrix, DenseMatrixArgs, DenseMatrixRef, Layout},
+            // dense::{DenseMatrix, DenseMatrixArgs, DenseMatrixRef, Layout},
         },
         msolver::MSolver,
         preconditioner as pc,
