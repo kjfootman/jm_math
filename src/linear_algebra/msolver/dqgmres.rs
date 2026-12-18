@@ -136,11 +136,20 @@ impl MSolver for Dqgmres {
             h[subdiag_idx] = w.magnitude()?;
 
             // H[j] 에 given's rotation 적용
+            // for i in 0..diag_idx {
+            //     let h0 = h[i];
+            //     let h1 = h[i + 1];
+            //     let c = cos[i];
+            //     let s = sin[i];
+            //     (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
+            // }
             for i in 0..diag_idx {
+                let idx = i + window.saturating_sub(j);
+                // println!("idx: {idx}, j: {j}");
+                let c = cos[idx];
+                let s = sin[idx];
                 let h0 = h[i];
                 let h1 = h[i + 1];
-                let c = cos[i];
-                let s = sin[i];
                 (h[i], h[i + 1]) = givens::apply_givens_rotation(h0, h1, c, s);
             }
 
@@ -168,27 +177,37 @@ impl MSolver for Dqgmres {
 
             // given's rotation 회전각 계산
             let (c, s);
-            if j < window {
-                // (cos[j], sin[j]) = givens::calc_givens_rotation(h[j], h[j + 1]);
-                (c, s) = givens::calc_givens_rotation(h[j], h[j + 1]);
-                (cos[j], sin[j]) = (c, s);
-            } else {
-                cos.pop_front();
-                sin.pop_front();
+            // if j < window {
+            //     (c, s) = givens::calc_givens_rotation(h[j], h[j + 1]);
+            //     (cos[j], sin[j]) = (c, s);
+            // } else {
+            //     cos.pop_front();
+            //     sin.pop_front();
+            //     (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
 
-                // let (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
-                (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
+            //     cos.push_back(c);
+            //     sin.push_back(s);
+            // }
+            cos.pop_front();
+            sin.pop_front();
+            (c, s) = givens::calc_givens_rotation(h[diag_idx], h[subdiag_idx]);
+            // println!("c: {c:.4}, s: {s:.4}");
+            cos.push_back(c);
+            sin.push_back(s);
 
-                cos.push_back(c);
-                sin.push_back(s);
-            }
+            // print cos array
+            // cos.iter()
+            //     .enumerate()
+            //     .for_each(|(i, v)| println!("cos[{i}]: {v:.4}"));
 
-            (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
-                h[diag_idx],
-                h[subdiag_idx],
-                cos[j.min(window - 1)],
-                sin[j.min(window - 1)],
-            );
+            // (h[diag_idx], h[subdiag_idx]) = givens::apply_givens_rotation(
+            //     h[diag_idx],
+            //     h[subdiag_idx],
+            //     cos[j.min(window - 1)],
+            //     sin[j.min(window - 1)],
+            // );
+            (h[diag_idx], h[subdiag_idx]) =
+                givens::apply_givens_rotation(h[diag_idx], h[subdiag_idx], c, s);
 
             *residual = (gamma * s).abs() / b_mag;
             gamma *= -s;
@@ -359,8 +378,8 @@ mod tests {
             // .with_max_iter(50)
             .with_max_iter(5)
             .with_tolerance(1E-7)
-            // .with_window(3)
-            .with_window(2)
+            .with_window(3)
+            // .with_window(2)
             .build();
 
         // dqgmres 솔버
