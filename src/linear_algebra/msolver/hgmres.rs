@@ -63,8 +63,7 @@ impl MSolver for Hgmres {
         let (m, n) = (A.rows(), A.cols());
         let iter = &mut self.iter;
         let residual = &mut self.residual;
-        // TODO: let restart = self.restart
-        let restart = &mut self.restart;
+        let mut restart = self.restart;
         let tol = self.tolerance;
         let max_iter = self.max_iter;
         let b_mag = b.magnitude()?;
@@ -72,9 +71,9 @@ impl MSolver for Hgmres {
         *iter = 0;
         *residual = f64::MAX;
 
-        if *restart > m {
+        if restart > m {
             log::warn!("Restart number must be less than {m}. Setting restart number to {m}.");
-            *restart = m;
+            restart = m;
         }
 
         if n != x.len() {
@@ -84,7 +83,7 @@ impl MSolver for Hgmres {
         }
 
         let workspace = &mut self.workspace;
-        workspace.set_workspace(m, *restart);
+        workspace.set_workspace(m, restart);
 
         let v = &mut workspace.v;
         let w = &mut workspace.w;
@@ -107,11 +106,9 @@ impl MSolver for Hgmres {
 
             // g.fill(0.0);
 
-            for j in 0..*restart + 1 {
+            for j in 0..restart + 1 {
                 // 3. calculate householder vector u of z
                 let u = &mut U[j][j..m];
-                // householder::calc_householder_vec(&z[j..m], &mut u[j..m]);
-                // householder::calc_householder_vec(&z[j..m], &mut U[j][j..m]);
                 householder::calc_householder_vec(&z[j..m], u);
 
                 // 4. calculate h[j-1] = P[j] * z;
@@ -123,8 +120,6 @@ impl MSolver for Hgmres {
                 };
 
                 let u = &U[j];
-                // TODO: vector::dot 연산 사용 (slice만 인자로 넘기기)
-                // let sigma = -2.0 * z.dot(u)?;
                 let sigma = -2.0 * vector::dot(&u[j..m], &z[j..m]);
 
                 for i in 0..(j + 1).min(z.len()) {
@@ -142,8 +137,10 @@ impl MSolver for Hgmres {
                     }
 
                     if h[j].abs() < tol {
+                        #[cfg(debug_assertions)]
                         log::debug!("lucky breakdown");
-                        *restart = j;
+
+                        restart = j;
                         break;
                     }
 
@@ -157,14 +154,12 @@ impl MSolver for Hgmres {
                     g[0] = h[0]
                 }
 
-                if j >= *restart {
+                if j >= restart {
                     break;
                 }
 
                 // Lower matrix for variation method
                 //-----------------------------------------------------------------------------//
-                // FIX: j != 0 일 경우만 적용
-                // let l = L.column_mut(j)?;
                 let l = L.row_mut(j)?;
                 l[j] = 1.0;
 
@@ -188,9 +183,10 @@ impl MSolver for Hgmres {
                 // - L 일 때 정방향 메인루프 (0..m) -> 메모리 연속성 O
                 triangular::solve_upper(&L.transpose(), c, &mut d[0..j + 1])?;
 
-                for i in 0..j + 1 {
-                    v.scale_add_assign(d[i], &U[i])?;
-                }
+                // for i in 0..j + 1 {
+                //     v.scale_add_assign(d[i], &U[i])?;
+                // }
+                v.scale_add_assign_many(&d[0..j + 1], &U[0..j + 1])?;
 
                 // 7. calculate z[j] = P[j] * P[j-1] * ... * P[0] * A * M^-1 * v[j]
                 M.preconditioning(v, w)?;
@@ -204,9 +200,10 @@ impl MSolver for Hgmres {
 
                 triangular::solve_lower(L, c, &mut d[0..j + 1])?;
 
-                for i in 0..j + 1 {
-                    z.scale_add_assign(d[i], &U[i])?;
-                }
+                // for i in 0..j + 1 {
+                //     z.scale_add_assign(d[i], &U[i])?;
+                // }
+                z.scale_add_assign_many(&d[0..j + 1], &U[0..j + 1])?;
             }
 
             triangular::solve_upper(H, g, y)?;
@@ -227,12 +224,13 @@ impl MSolver for Hgmres {
             x.add_assign(w)?;
 
             *iter += 1;
-            *residual = g[*restart].abs() / b_mag;
+            *residual = g[restart].abs() / b_mag;
 
             if *iter == max_iter {
                 log::warn!("Maximum iteration exceeded");
             }
 
+            #[cfg(debug_assertions)]
             log::debug!("iter: {}, residual: {:10.6E}", iter, residual);
         }
 
@@ -319,6 +317,9 @@ impl Workspace {
         if self.U.len() < restart + 1 {
             self.U.resize(restart + 1, Vector::new(rows));
         }
+        // if self.U.len() < restart {
+        //     self.U.resize(restart, Vector::new(rows));
+        // }
 
         if self.g.len() < restart + 1 {
             self.g.resize(restart + 1, 0.0);
@@ -369,48 +370,43 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::linear_algebra::{
-        matrix::csr::{self, CSRMatrix, CSRMatrixArgs},
-        preconditioner as pc,
-    };
-
-    fn init() {
-        let _ = env_logger::builder().is_test(true).try_init();
-    }
+    use crate::{linear_algebra::preconditioner as pc, test_utils};
+    use approx::assert_relative_eq;
 
     #[test]
     fn hh_gmres() -> Result<(), Error> {
-        init();
-        let (rows, cols) = (4, 4);
-        let row_ptr = vec![0, 3, 5, 9, 12];
-        let col_indices = vec![0, 2, 3, 1, 2, 0, 1, 2, 3, 0, 2, 3];
-        let diag_ptr = csr::find_diag_ptr(&row_ptr, &col_indices).ok();
-        let values = vec![1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 1.0, 3.0, 1.0, 3.0, 1.0, 4.0];
+        test_utils::init_env_logger();
 
-        let M = CSRMatrix::from_args(CSRMatrixArgs {
-            rows,
-            cols,
-            row_ptr,
-            diag_ptr,
-            col_indices,
-            values,
-        });
-        let b = Vector::from(vec![6.0, 3.0, 7.0, 8.0]);
-        let mut x = Vector::new(rows);
+        let M = test_utils::symm_4x4_csr()?;
+        let b = test_utils::source_for_unit_solution(&M);
+        let mut x = Vector::new(M.cols());
 
         let mut hgmres = HgmresBuilder::new()
             .with_max_iter(50)
             .with_tolerance(1E-7)
+            // restart 최대 4까지 가능 --> basis 벡터 4개
             // .with_restart(4)
             .with_restart(3)
             .build();
 
+        // hgmres 솔버
         hgmres.solve(&M, &pc::Idendity, &b, &mut x)?;
 
-        log::debug!(
-            "iter: {}, residual: {:.2E}",
+        // 수렴성 테스트
+        assert!(
+            hgmres.residual() < 1E-7,
+            "{} failed to converge: iter={}, residual={:.2E}",
+            hgmres.label(),
             hgmres.iter(),
             hgmres.residual()
+        );
+
+        // 수치해와 해석해의 근사 일치 검증
+        assert_relative_eq!(
+            x,
+            Vector::from(vec![1.0; 4]),
+            epsilon = 1E-10,
+            max_relative = 1E-6
         );
 
         Ok(())

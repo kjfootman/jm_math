@@ -64,7 +64,7 @@ impl MSolver for Gmres {
         let (m, n) = (A.rows(), A.cols());
         let iter = &mut self.iter;
         let residual = &mut self.residual;
-        let restart = &mut self.restart;
+        let mut restart = self.restart;
         let tol = self.tolerance;
         let max_iter = self.max_iter;
         let b_mag = b.magnitude()?;
@@ -72,9 +72,9 @@ impl MSolver for Gmres {
         *iter = 0;
         *residual = f64::MAX;
 
-        if *restart > m {
+        if restart > m {
             log::warn!("Restart number must be less than {m}. Setting restart number to {m}.");
-            *restart = m;
+            restart = m;
         }
 
         if n != x.len() {
@@ -84,7 +84,7 @@ impl MSolver for Gmres {
         }
 
         let workspace = &mut self.workspace;
-        workspace.set_workspace(m, *restart);
+        workspace.set_workspace(m, restart);
 
         let r = &mut workspace.r;
         let w = &mut workspace.w;
@@ -107,10 +107,10 @@ impl MSolver for Gmres {
             v.scale(beta.recip(), r);
 
             // 4. g = beta * e0
-            g.fill(0.0);
+            // g.fill(0.0);
             g[0] = beta;
 
-            for j in 0..*restart {
+            for j in 0..restart {
                 // 4. w = A * M^-1 * v[j]
                 v = &mut V[j];
                 // 4.1 r = M^-1 * v[j] (결과를 r에 덮어쓰기)
@@ -120,6 +120,7 @@ impl MSolver for Gmres {
 
                 // 5. Arnoldi process
                 let h = H.column_mut(j)?;
+
                 for i in 0..j + 1 {
                     let v = &V[i];
                     h[i] = w.dot(v)?;
@@ -138,8 +139,10 @@ impl MSolver for Gmres {
                 }
 
                 if h[j + 1].abs() < tol {
+                    #[cfg(debug_assertions)]
                     log::debug!("lucky breakdown");
-                    *restart = j + 1;
+
+                    restart = j + 1;
                     break;
                 }
 
@@ -155,27 +158,31 @@ impl MSolver for Gmres {
             }
 
             // solve the upper triangular
-            // triangular::solve_upper_triangular(H.values(), g, y)?;
             triangular::solve_upper(H, g, y)?;
 
             // update solution
+            // r.fill(0.0);
+            // for i in 0..restart {
+            //     v = &mut V[i];
+            //     v.scale_assign(y[i]);
+            //     r.add_assign(v)?;
+            // }
+            //-----------------------------------------------------------------------------//
             r.fill(0.0);
-            for i in 0..*restart {
-                v = &mut V[i];
-                v.scale_assign(y[i]);
-                r.add_assign(v)?;
-            }
+            r.scale_add_assign_many(&y[0..restart], &V[0..restart])?;
+            //-----------------------------------------------------------------------------//
 
             M.preconditioning(r, w)?;
             x.add_assign(w)?;
 
             *iter += 1;
-            *residual = g[*restart].abs() / b_mag;
+            *residual = g[restart].abs() / b_mag;
 
             if *iter == max_iter {
                 log::warn!("Maximum iteration exceeded");
             }
 
+            #[cfg(debug_assertions)]
             log::debug!("iter: {}, residual: {:10.6E}", iter, residual);
         }
 
@@ -286,34 +293,16 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::linear_algebra::{
-        matrix::csr::{self, CSRMatrix, CSRMatrixArgs},
-        preconditioner as pc,
-    };
-
-    fn init() {
-        let _ = env_logger::builder().is_test(true).try_init();
-    }
+    use crate::{linear_algebra::preconditioner as pc, test_utils};
+    use approx::assert_relative_eq;
 
     #[test]
     fn mgs_gmres() -> Result<(), Error> {
-        init();
-        let (rows, cols) = (4, 4);
-        let row_ptr = vec![0, 3, 5, 9, 12];
-        let col_indices = vec![0, 2, 3, 1, 2, 0, 1, 2, 3, 0, 2, 3];
-        let diag_ptr = csr::find_diag_ptr(&row_ptr, &col_indices).ok();
-        let values = vec![1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 1.0, 3.0, 1.0, 3.0, 1.0, 4.0];
+        test_utils::init_env_logger();
 
-        let M = CSRMatrix::from_args(CSRMatrixArgs {
-            rows,
-            cols,
-            row_ptr,
-            diag_ptr,
-            col_indices,
-            values,
-        });
-        let b = Vector::from(vec![6.0, 3.0, 7.0, 8.0]);
-        let mut x = Vector::new(rows);
+        let M = test_utils::symm_4x4_csr()?;
+        let b = test_utils::source_for_unit_solution(&M);
+        let mut x = Vector::new(M.cols());
 
         let mut gmres = GmresBuilder::new()
             .with_max_iter(50)
@@ -323,9 +312,25 @@ mod tests {
             .with_restart(3)
             .build();
 
+        // gmres 솔버
         gmres.solve(&M, &pc::Idendity, &b, &mut x)?;
 
-        log::debug!("iter: {}, residual: {:.2E}", gmres.iter(), gmres.residual());
+        // 수렴성 테스트
+        assert!(
+            gmres.residual() < 1E-7,
+            "{} failed to converge: iter={}, residual={:.2E}",
+            gmres.label(),
+            gmres.iter(),
+            gmres.residual()
+        );
+
+        // 수치해와 해석해의 근사 일치 검증
+        assert_relative_eq!(
+            x,
+            Vector::from(vec![1.0; 4]),
+            epsilon = 1E-10,
+            max_relative = 1E-6
+        );
 
         Ok(())
     }

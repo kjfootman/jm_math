@@ -1,15 +1,20 @@
 #![allow(non_snake_case)]
+mod common;
+
 use jm_lib::{linear_algebra::preconditioner::Preconditioner, prelude::*};
 use std::time::Instant;
 
 fn main() -> Result<(), Error> {
-    env_logger::builder().is_test(false).try_init()?;
+    // env_logger::builder().is_test(false).try_init()?;
+    common::init_env_logger()?;
 
-    let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
+    // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
+    let M = CSRMatrix::from_mtx("resources/mtx/bcsstk18.mtx")?;
     let b = get_source(&M);
     let mut cg = msolver::ConjugateGradientBuilder::new()
         .with_max_iter(5000)
-        .with_tolerance(1E-12)
+        // .with_tolerance(1E-12)
+        .with_tolerance(1E-8)
         .build();
     let mut x = Vector::new(M.rows());
 

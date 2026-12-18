@@ -122,9 +122,32 @@ impl Vector {
         Ok(())
     }
 
-    pub fn scale_sub_assign(&mut self, scale: f64, a: &[f64]) -> Result<(), Error> {
-        //  self -= scale * a
+    pub fn scale_add_assign_many(&mut self, scales: &[f64], vecs: &[Vector]) -> Result<(), Error> {
+        // TODO: debug 환경에서 길이 체크 필요
 
+        let arch = simd::arch();
+        arch.dispatch(simd::VectorScaleAddAssignMany {
+            out: self,
+            scales,
+            vecs,
+        });
+
+        Ok(())
+    }
+
+    pub fn scale_sub_assign_many(&mut self, scales: &[f64], vecs: &[Vector]) -> Result<(), Error> {
+        // TODO: debug 환경에서 길이 체크 필요
+
+        let arch = simd::arch();
+        arch.dispatch(simd::VectorScaleSubAssignMany {
+            out: self,
+            scales,
+            vecs,
+        });
+
+        Ok(())
+    }
+    pub fn scale_sub_assign(&mut self, scale: f64, a: &[f64]) -> Result<(), Error> {
         if self.len() != a.len() {
             let msg = "Cannot scale and add assign vectors of different dimensions";
             error!("{msg}");
