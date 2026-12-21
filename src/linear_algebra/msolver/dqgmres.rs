@@ -96,8 +96,9 @@ impl MSolver for Dqgmres {
         v.calc_residual(b, A, x)?;
 
         let beta = v.magnitude()?;
+        let mut gamma = [0.0, beta];
         // let mut gamma = beta;
-        let mut gamma = [beta, 0.0];
+        // let mut gamma = [beta, 0.0];
         v.scale_assign(beta.recip());
 
         while *residual > tol && *iter < max_iter {
@@ -107,17 +108,13 @@ impl MSolver for Dqgmres {
                 .ok_or_else(|| Error::ValueError("Failed to get the last element from V".into()))?;
 
             // w = A * v[j]
+            // M.preconditioning(v, w)?;
             w.csr_spmv2(A, vj)?;
 
             // Arnoldi process
             let diag_idx = j.min(window);
             let start_idx = diag_idx.saturating_sub(window - 1);
             let subdiag_idx = diag_idx + 1;
-
-            println!("iter: {iter}");
-            log::debug!(
-                "iter: {iter}, start_idx: {start_idx}, diag_idx: {diag_idx}, subdiag_idx: {subdiag_idx}"
-            );
 
             h.fill(0.0);
             for i in 0..(j + 1).min(window) {
@@ -143,7 +140,8 @@ impl MSolver for Dqgmres {
             }
 
             if h[subdiag_idx].abs() < tol {
-                *residual = 0.0;
+                gamma[0] = gamma[1];
+                gamma[1] = 0.0;
 
                 #[cfg(debug_assertions)]
                 log::debug!("lucky breakdown");
@@ -153,12 +151,10 @@ impl MSolver for Dqgmres {
                 })?;
                 V.push_back(v);
 
-                // println!("---");
-                // println!("gamma: {gamma:.4}");
-                // h.iter()
+                // gamma
+                //     .iter()
                 //     .enumerate()
-                //     .for_each(|(i, v)| println!("h[{i}] = {v:.4}"));
-                // break;
+                //     .for_each(|(i, v)| println!("gamma[{i}]: {v:.4}"));
             } else {
                 // v[j + 1] 업데이트
                 let mut v = V.pop_front().ok_or_else(|| {
@@ -166,7 +162,6 @@ impl MSolver for Dqgmres {
                 })?;
                 // h[subdiag_idx] != 0
                 v.scale(h[subdiag_idx].recip(), w);
-
                 V.push_back(v);
 
                 // given's rotation 회전각 계산
@@ -179,15 +174,12 @@ impl MSolver for Dqgmres {
                 cos.push_back(c);
                 sin.push_back(s);
 
+                // h[j], h[j + 1] 요소 업데이트
                 (h[diag_idx], h[subdiag_idx]) =
                     givens::apply_givens_rotation(h[diag_idx], h[subdiag_idx], c, s);
 
-                gamma[1] = -s * gamma[0];
-                gamma[0] *= c;
-                *residual = gamma[1].abs() / b_mag;
-
-                // *residual = (gamma * s).abs() / b_mag;
-                // gamma *= -s;
+                gamma[0] = c * gamma[1];
+                gamma[1] *= -s;
             }
 
             // p 벡터 업데이트
@@ -201,22 +193,27 @@ impl MSolver for Dqgmres {
             let mut p = P.pop_front().ok_or_else(|| {
                 Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
             })?;
-            p.copy_from_slice(v);
+            // p.copy_from_slice(v);
+            //--------------------------------------------------
+            M.preconditioning(v, &mut p)?;
+            //--------------------------------------------------
 
             let ps = &P.make_contiguous()[window.saturating_sub(j)..];
             p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
             p.div_assign(h[diag_idx]);
 
-            //--
-            p.iter()
-                .enumerate()
-                .for_each(|(i, v)| println!("p[{i}] = {v:>7.4}"));
-            //
+            //--------------------------------------------------
+            // M.preconditioning(v, &mut p)?;
+            //--------------------------------------------------
+
+            // update solution
+            x.scale_add_assign(gamma[0], &p)?;
+
+            // save the p
             P.push_back(p);
 
-            println!("residual: {residual:.4E}");
-            println!("h[{diag_idx}] = {:.4}", h[diag_idx]);
-
+            *residual = gamma[1].abs() / b_mag;
+            println!("iter: {iter}, residual: {residual:>7.4E}");
             *iter += 1;
         }
 
@@ -224,32 +221,11 @@ impl MSolver for Dqgmres {
     }
 }
 
-// fn update_solution(V: &VecDeque<Vector>, P: &mut VecDeque<Vector>) -> Result<(), Error> {
-//     let v = V.get(window - 2).ok_or_else(|| {
-//         Error::ValueError(format!(
-//             "Failed to get the element of index {} from P ",
-//             window - 2
-//         ))
-//     })?;
-//
-//     let mut p = P.pop_front().ok_or_else(|| {
-//         Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
-//     })?;
-//     p.copy_from_slice(v);
-//
-//     let ps = &P.make_contiguous()[window.saturating_sub(j)..];
-//     p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
-//     p.div_assign(h[diag_idx]);
-//
-//     P.push_back(p);
-//     Ok(())
-// }
-
 #[derive(Debug, Default)]
 pub struct DqgmresBuilder {
     tolerance: Option<f64>,
     max_iter: Option<usize>,
-    num_vec: Option<usize>,
+    window: Option<usize>,
 }
 
 impl DqgmresBuilder {
@@ -269,8 +245,8 @@ impl DqgmresBuilder {
         self
     }
 
-    pub fn with_window(mut self, num_vec: usize) -> Self {
-        self.num_vec = Some(num_vec);
+    pub fn with_window(mut self, window: usize) -> Self {
+        self.window = Some(window);
         self
     }
 
@@ -281,7 +257,7 @@ impl DqgmresBuilder {
             ..Default::default()
         };
 
-        if let Some(window) = self.num_vec {
+        if let Some(window) = self.window {
             dqgmres.window = window
         }
 
@@ -304,10 +280,6 @@ struct Workspace {
 
 impl Workspace {
     pub fn set_workspace(&mut self, rows: usize, window: usize) {
-        // if self.r.len() < rows {
-        //     self.r.resize(rows, 0.0);
-        // }
-
         if self.w.len() < rows {
             self.w.resize(rows, 0.0);
         }
