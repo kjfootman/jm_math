@@ -116,7 +116,8 @@ impl MSolver for Dqgmres {
             let start_idx = diag_idx.saturating_sub(window - 1);
             let subdiag_idx = diag_idx + 1;
 
-            h.fill(0.0);
+            // h.fill(0.0);
+            h[start_idx..subdiag_idx].fill(0.0);
             for i in 0..(j + 1).min(window) {
                 let h_idx = start_idx + i;
                 let v_idx = i + (window - 1).saturating_sub(j);
@@ -129,7 +130,8 @@ impl MSolver for Dqgmres {
             h[subdiag_idx] = w.magnitude()?;
 
             // H[j] 에 given's rotation 적용
-            for i in 0..diag_idx {
+            // for i in 0..diag_idx {
+            for i in start_idx..diag_idx {
                 let idx = i + window.saturating_sub(j);
                 let c = cos[idx];
                 let s = sin[idx];
@@ -213,8 +215,14 @@ impl MSolver for Dqgmres {
             P.push_back(p);
 
             *residual = gamma[1].abs() / b_mag;
-            println!("iter: {iter}, residual: {residual:>7.4E}");
             *iter += 1;
+
+            if *iter == max_iter {
+                log::warn!("Maximum iteration exceeded");
+            }
+
+            #[cfg(debug_assertions)]
+            log::debug!("iter: {}, residual: {:>10.6E}", iter, residual);
         }
 
         Ok(())
@@ -246,7 +254,13 @@ impl DqgmresBuilder {
     }
 
     pub fn with_window(mut self, window: usize) -> Self {
-        self.window = Some(window);
+        if window < 2 {
+            log::warn!("The window size must be at least 2. The window size has been changed to 2");
+            self.window = Some(2);
+        } else {
+            self.window = Some(window);
+        }
+
         self
     }
 
@@ -328,6 +342,7 @@ mod tests {
             .with_tolerance(1E-7)
             // .with_window(3)
             .with_window(2)
+            // .with_window(1)
             .build();
 
         // dqgmres 솔버
