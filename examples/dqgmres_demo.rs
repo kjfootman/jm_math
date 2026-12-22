@@ -15,7 +15,8 @@ fn main() -> Result<(), Error> {
     let b = get_source(&M);
     let mut dqgmres = msolver::DqgmresBuilder::new()
         .with_max_iter(500)
-        .with_window(30)
+        // .with_window(30)
+        .with_window(2)
         // .with_restart(15)
         // .with_tolerance(1E-12)
         .with_tolerance(1E-8)

@@ -79,6 +79,7 @@ impl MSolver for Dqgmres {
         let w = &mut workspace.w;
         let V = &mut workspace.V;
         let h = &mut workspace.h;
+        let z = &mut workspace.z;
         let cos = &mut workspace.cos;
         let sin = &mut workspace.sin;
         let P = &mut workspace.P;
@@ -108,8 +109,9 @@ impl MSolver for Dqgmres {
                 .ok_or_else(|| Error::ValueError("Failed to get the last element from V".into()))?;
 
             // w = A * v[j]
-            // M.preconditioning(v, w)?;
-            w.csr_spmv2(A, vj)?;
+            // w.csr_spmv2(A, vj)?;
+            M.preconditioning(vj, z)?;
+            w.csr_spmv2(A, z)?;
 
             // Arnoldi process
             let diag_idx = j.min(window);
@@ -117,7 +119,7 @@ impl MSolver for Dqgmres {
             let subdiag_idx = diag_idx + 1;
 
             // h.fill(0.0);
-            h[start_idx..subdiag_idx].fill(0.0);
+            h[start_idx..].fill(0.0);
             for i in 0..(j + 1).min(window) {
                 let h_idx = start_idx + i;
                 let v_idx = i + (window - 1).saturating_sub(j);
@@ -143,7 +145,7 @@ impl MSolver for Dqgmres {
 
             if h[subdiag_idx].abs() < tol {
                 gamma[0] = gamma[1];
-                gamma[1] = 0.0;
+                gamma[1] = h[subdiag_idx].abs();
 
                 #[cfg(debug_assertions)]
                 log::debug!("lucky breakdown");
@@ -185,28 +187,24 @@ impl MSolver for Dqgmres {
             }
 
             // p 벡터 업데이트
-            let v = V.get(window - 2).ok_or_else(|| {
-                Error::ValueError(format!(
-                    "Failed to get the element of index {} from P ",
-                    window - 2
-                ))
-            })?;
+            // let v = V.get(window - 2).ok_or_else(|| {
+            //     Error::ValueError(format!(
+            //         "Failed to get the element of index {} from P ",
+            //         window - 2
+            //     ))
+            // })?;
 
             let mut p = P.pop_front().ok_or_else(|| {
                 Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
             })?;
-            // p.copy_from_slice(v);
+            p.copy_from_slice(z);
             //--------------------------------------------------
-            M.preconditioning(v, &mut p)?;
+            // M.preconditioning(v, &mut p)?;
             //--------------------------------------------------
 
             let ps = &P.make_contiguous()[window.saturating_sub(j)..];
             p.scale_sub_assign_many(&h[0..diag_idx], ps)?;
             p.div_assign(h[diag_idx]);
-
-            //--------------------------------------------------
-            // M.preconditioning(v, &mut p)?;
-            //--------------------------------------------------
 
             // update solution
             x.scale_add_assign(gamma[0], &p)?;
@@ -283,8 +281,8 @@ impl DqgmresBuilder {
 
 #[derive(Debug, Default)]
 struct Workspace {
-    // pub r: Vector,
     pub w: Vector,
+    pub z: Vector,
     pub h: Vec<f64>,
     pub sin: VecDeque<f64>,
     pub cos: VecDeque<f64>,
@@ -300,6 +298,10 @@ impl Workspace {
 
         if self.h.len() < window + 2 {
             self.h.resize(window + 2, 0.0);
+        }
+
+        if self.z.len() < rows {
+            self.z.resize(rows, 0.0);
         }
 
         if self.sin.len() < window {
@@ -337,16 +339,20 @@ mod tests {
         let mut x = Vector::new(M.cols());
 
         let mut dqgmres = DqgmresBuilder::new()
-            // .with_max_iter(50)
-            .with_max_iter(5)
+            .with_max_iter(50)
+            // .with_max_iter(5)
             .with_tolerance(1E-7)
-            // .with_window(3)
+            // .with_window(4)
             .with_window(2)
             // .with_window(1)
             .build();
 
+        // preconditioner
+        let pc = pc::Idendity;
+        // let pc = pc::Jacobi::new(&M)?;
+
         // dqgmres 솔버
-        dqgmres.solve(&M, &pc::Idendity, &b, &mut x)?;
+        dqgmres.solve(&M, &pc, &b, &mut x)?;
 
         //
 
