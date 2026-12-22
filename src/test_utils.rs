@@ -15,6 +15,36 @@ pub(crate) fn init_env_logger() {
         .try_init();
 }
 
+/// Returns the asymmetric 4x4 test matrix
+pub(crate) fn asymm_4x4_csr() -> Result<CSRMatrix, Error> {
+    //   1  0   2   3
+    //   0  4   5   0
+    //   6  7   8   9
+    //  10  0  11  12
+    let (rows, cols) = (4, 4);
+    let row_ptr = vec![0, 3, 5, 9, 12];
+    let col_indices = vec![0, 2, 3, 1, 2, 0, 1, 2, 3, 0, 2, 3];
+    let diag_ptr = csr::find_diag_ptr(&row_ptr, &col_indices).ok();
+    #[rustfmt::skip]
+    let values = vec![
+        1.0, 2.0, 3.0,
+        4.0, 5.0,
+        6.0, 7.0, 8.0, 9.0,
+        10.0, 11.0, 12.0
+    ];
+
+    let M = CSRMatrix::from_args(CSRMatrixArgs {
+        rows,
+        cols,
+        row_ptr,
+        diag_ptr,
+        col_indices,
+        values,
+    });
+
+    Ok(M)
+}
+
 /// returns symmetric 4x4 test matrix
 pub(crate) fn symm_4x4_csr() -> Result<CSRMatrix, Error> {
     //  1  0  2  3

@@ -252,13 +252,14 @@ impl DqgmresBuilder {
     }
 
     pub fn with_window(mut self, window: usize) -> Self {
-        if window < 2 {
-            log::warn!("The window size must be at least 2. The window size has been changed to 2");
-            self.window = Some(2);
-        } else {
-            self.window = Some(window);
-        }
+        // if window < 2 {
+        //     log::warn!("The window size must be at least 2. The window size has been changed to 2");
+        //     self.window = Some(2);
+        // } else {
+        //     self.window = Some(window);
+        // }
 
+        self.window = Some(window);
         self
     }
 
@@ -331,7 +332,7 @@ mod tests {
     use std::collections::VecDeque;
 
     #[test]
-    fn dq_gmres() -> Result<(), Error> {
+    fn dq_gmres_symm() -> Result<(), Error> {
         test_utils::init_env_logger();
 
         let M = test_utils::symm_4x4_csr()?;
@@ -343,8 +344,8 @@ mod tests {
             // .with_max_iter(5)
             .with_tolerance(1E-7)
             // .with_window(4)
+            // .with_window(2)
             .with_window(2)
-            // .with_window(1)
             .build();
 
         // preconditioner
@@ -354,7 +355,32 @@ mod tests {
         // dqgmres 솔버
         dqgmres.solve(&M, &pc, &b, &mut x)?;
 
-        //
+        Ok(())
+    }
+
+    #[test]
+    fn dq_gmres_asymm() -> Result<(), Error> {
+        test_utils::init_env_logger();
+
+        let M = test_utils::asymm_4x4_csr()?;
+        let b = test_utils::source_for_unit_solution(&M);
+        let mut x = Vector::new(M.cols());
+
+        let mut dqgmres = DqgmresBuilder::new()
+            .with_max_iter(50)
+            // .with_max_iter(5)
+            .with_tolerance(1E-7)
+            // .with_window(4)
+            .with_window(3)
+            // .with_window(2)
+            .build();
+
+        // preconditioner
+        let pc = pc::Idendity;
+        // let pc = pc::Jacobi::new(&M)?;
+
+        // dqgmres 솔버
+        dqgmres.solve(&M, &pc, &b, &mut x)?;
 
         Ok(())
     }

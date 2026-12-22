@@ -297,7 +297,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     #[test]
-    fn mgs_gmres() -> Result<(), Error> {
+    fn mgs_gmres_symm() -> Result<(), Error> {
         test_utils::init_env_logger();
 
         let M = test_utils::symm_4x4_csr()?;
@@ -309,11 +309,14 @@ mod tests {
             .with_tolerance(1E-7)
             // restart 최대 4까지 가능 --> basis 벡터 4개
             // .with_restart(4)
-            .with_restart(3)
+            .with_restart(2)
             .build();
 
+        let pc = pc::Idendity;
+        // let pc = pc::Jacobi::new(&M)?;
+
         // gmres 솔버
-        gmres.solve(&M, &pc::Idendity, &b, &mut x)?;
+        gmres.solve(&M, &pc, &b, &mut x)?;
 
         // 수렴성 테스트
         assert!(
@@ -330,6 +333,49 @@ mod tests {
             Vector::from(vec![1.0; 4]),
             epsilon = 1E-10,
             max_relative = 1E-6
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn mgs_gmres_asymm() -> Result<(), Error> {
+        test_utils::init_env_logger();
+
+        let M = test_utils::asymm_4x4_csr()?;
+        let b = test_utils::source_for_unit_solution(&M);
+        let mut x = Vector::new(M.cols());
+
+        let mut gmres = GmresBuilder::new()
+            .with_max_iter(50)
+            .with_tolerance(1E-7)
+            // restart 최대 4까지 가능 --> basis 벡터 4개
+            // .with_restart(4)
+            .with_restart(3)
+            // .with_restart(2)
+            .build();
+
+        let pc = pc::Idendity;
+        // let pc = pc::Jacobi::new(&M)?;
+
+        // gmres 솔버
+        gmres.solve(&M, &pc, &b, &mut x)?;
+
+        // 수렴성 테스트
+        assert!(
+            gmres.residual() < 1E-7,
+            "{} failed to converge: iter={}, residual={:.2E}",
+            gmres.label(),
+            gmres.iter(),
+            gmres.residual()
+        );
+
+        // 수치해와 해석해의 근사 일치 검증
+        assert_relative_eq!(
+            x,
+            Vector::from(vec![1.0; 4]),
+            epsilon = 1E-10,
+            max_relative = 1E-5
         );
 
         Ok(())
