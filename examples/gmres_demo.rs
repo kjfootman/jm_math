@@ -8,9 +8,9 @@ fn main() -> Result<(), Error> {
     // env_logger::builder().is_test(false).try_init()?;
     common::init_env_logger()?;
 
-    let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
+    // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
     // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk18.mtx")?;
-    // let M = CSRMatrix::from_mtx("resources/mtx/raefsky3.mtx")?;
+    let M = CSRMatrix::from_mtx("resources/mtx/raefsky3.mtx")?;
     let b = get_source(&M);
     let mut gmres = msolver::GmresBuilder::new()
         .with_max_iter(500)
@@ -22,8 +22,8 @@ fn main() -> Result<(), Error> {
     let mut x = Vector::new(M.rows());
 
     let start = Instant::now();
-    let precon = pc::Idendity::new();
-    // let precon = pc::Jacobi::new(&M)?;
+    // let precon = pc::Idendity::new();
+    let precon = pc::Jacobi::new(&M)?;
 
     match gmres.solve(&M, &precon, &b, &mut x) {
         Ok(_) => {
@@ -40,6 +40,10 @@ fn main() -> Result<(), Error> {
     }
 
     log::info!("Elapsed time: {:.2} sec", start.elapsed().as_secs_f32());
+
+    // x.iter()
+    //     .enumerate()
+    //     .for_each(|(i, value)| println!("x[{i}] = {value:.4}"));
 
     Ok(())
 }

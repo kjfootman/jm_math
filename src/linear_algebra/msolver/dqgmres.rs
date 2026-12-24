@@ -98,8 +98,6 @@ impl MSolver for Dqgmres {
 
         let beta = v.magnitude()?;
         let mut gamma = [0.0, beta];
-        // let mut gamma = beta;
-        // let mut gamma = [beta, 0.0];
         v.scale_assign(beta.recip());
 
         while *residual > tol && *iter < max_iter {
@@ -376,8 +374,8 @@ mod tests {
             .build();
 
         // preconditioner
-        let pc = pc::Idendity;
-        // let pc = pc::Jacobi::new(&M)?;
+        // let pc = pc::Idendity;
+        let pc = pc::Jacobi::new(&M)?;
 
         // dqgmres 솔버
         dqgmres.solve(&M, &pc, &b, &mut x)?;

@@ -7,10 +7,10 @@
 # TEST_NAME="conjugate_gradient"
 # TEST_NAME="gmres"
 # TEST_NAME="mgs_gmres_symm"
-TEST_NAME="mgs_gmres_asymm"
+# TEST_NAME="mgs_gmres_asymm"
 # TEST_NAME="hh_gmres"
 # TEST_NAME="dq_gmres_symm"
-# TEST_NAME="dq_gmres_asymm"
+TEST_NAME="dq_gmres_asymm"
 # TEST_NAME="solve_lower_col_major"
 # TEST_NAME="vectorScaleAddAssignMany"
 

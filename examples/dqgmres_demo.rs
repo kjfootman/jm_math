@@ -9,15 +9,15 @@ fn main() -> Result<(), Error> {
     // common::init_env_logger();
     common::init_env_logger()?;
 
-    let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
+    // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk16.mtx")?;
     // let M = CSRMatrix::from_mtx("resources/mtx/bcsstk18.mtx")?;
-    // let M = CSRMatrix::from_mtx("resources/mtx/raefsky3.mtx")?;
+    let M = CSRMatrix::from_mtx("resources/mtx/raefsky3.mtx")?;
     let b = get_source(&M);
     let mut dqgmres = msolver::DqgmresBuilder::new()
         .with_max_iter(500)
         // .with_window(30)
-        .with_window(2)
-        // .with_restart(15)
+        // .with_window(1)
+        .with_window(15)
         // .with_tolerance(1E-12)
         .with_tolerance(1E-8)
         .build();
@@ -42,6 +42,10 @@ fn main() -> Result<(), Error> {
     }
 
     log::info!("Elapsed time: {:.2} sec", start.elapsed().as_secs_f32());
+
+    // x.iter()
+    //     .enumerate()
+    //     .for_each(|(i, value)| println!("x[{i}] = {value:.4}"));
 
     Ok(())
 }
