@@ -80,6 +80,7 @@ impl MSolver for Dqgmres {
         let V = &mut workspace.V;
         let h = &mut workspace.h;
         let z = &mut workspace.z;
+        let r = &mut workspace.r;
         let cos = &mut workspace.cos;
         let sin = &mut workspace.sin;
         let P = &mut workspace.P;
@@ -106,8 +107,8 @@ impl MSolver for Dqgmres {
                 .back()
                 .ok_or_else(|| Error::ValueError("Failed to get the last element from V".into()))?;
 
-            // w = A * v[j]
             // w.csr_spmv2(A, vj)?;
+
             M.preconditioning(vj, z)?;
             w.csr_spmv2(A, z)?;
 
@@ -117,7 +118,8 @@ impl MSolver for Dqgmres {
             let subdiag_idx = diag_idx + 1;
 
             // h.fill(0.0);
-            h[start_idx..].fill(0.0);
+            // h[start_idx..].fill(0.0);
+            h[0..start_idx].fill(0.0);
             for i in 0..(j + 1).min(window) {
                 let h_idx = start_idx + i;
                 let v_idx = i + (window - 1).saturating_sub(j);
@@ -130,8 +132,9 @@ impl MSolver for Dqgmres {
             h[subdiag_idx] = w.magnitude()?;
 
             // H[j] 에 given's rotation 적용
-            // for i in 0..diag_idx {
-            for i in start_idx..diag_idx {
+            for i in 0..diag_idx {
+                // for i in start_idx..diag_idx {
+                // FIX: 오류수정 필요 --> j = 2일 때 인덱스 밀림
                 let idx = i + window.saturating_sub(j);
                 let c = cos[idx];
                 let s = sin[idx];
@@ -185,18 +188,18 @@ impl MSolver for Dqgmres {
             }
 
             // p 벡터 업데이트
-            // let v = V.get(window - 2).ok_or_else(|| {
-            //     Error::ValueError(format!(
-            //         "Failed to get the element of index {} from P ",
-            //         window - 2
-            //     ))
-            // })?;
 
             let mut p = P.pop_front().ok_or_else(|| {
                 Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
             })?;
             p.copy_from_slice(z);
             //--------------------------------------------------
+            // let v = V.get(window - 2).ok_or_else(|| {
+            //     Error::ValueError(format!(
+            //         "Failed to get the element of index {} from P ",
+            //         window - 2
+            //     ))
+            // })?;
             // M.preconditioning(v, &mut p)?;
             //--------------------------------------------------
 
@@ -210,7 +213,15 @@ impl MSolver for Dqgmres {
             // save the p
             P.push_back(p);
 
-            *residual = gamma[1].abs() / b_mag;
+            // *residual = gamma[1].abs() / b_mag;
+
+            r.calc_residual(b, A, x)?;
+            *residual = r.magnitude()? / b_mag;
+
+            // residual update
+            // r.calc_residual(b, A, x)?;
+            // *residual = r.magnitude()? / b_mag;
+
             *iter += 1;
 
             if *iter == max_iter {
@@ -282,6 +293,7 @@ impl DqgmresBuilder {
 struct Workspace {
     pub w: Vector,
     pub z: Vector,
+    pub r: Vector,
     pub h: Vec<f64>,
     pub sin: VecDeque<f64>,
     pub cos: VecDeque<f64>,
@@ -301,6 +313,10 @@ impl Workspace {
 
         if self.z.len() < rows {
             self.z.resize(rows, 0.0);
+        }
+
+        if self.r.len() < rows {
+            self.r.resize(rows, 0.0);
         }
 
         if self.sin.len() < window {
@@ -374,8 +390,8 @@ mod tests {
             .build();
 
         // preconditioner
-        // let pc = pc::Idendity;
-        let pc = pc::Jacobi::new(&M)?;
+        let pc = pc::Idendity;
+        // let pc = pc::Jacobi::new(&M)?;
 
         // dqgmres 솔버
         dqgmres.solve(&M, &pc, &b, &mut x)?;

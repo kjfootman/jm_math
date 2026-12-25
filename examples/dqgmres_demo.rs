@@ -14,12 +14,12 @@ fn main() -> Result<(), Error> {
     let M = CSRMatrix::from_mtx("resources/mtx/raefsky3.mtx")?;
     let b = get_source(&M);
     let mut dqgmres = msolver::DqgmresBuilder::new()
-        .with_max_iter(500)
-        // .with_window(30)
+        .with_max_iter(10000)
+        .with_window(30)
         // .with_window(1)
-        .with_window(15)
-        // .with_tolerance(1E-12)
-        .with_tolerance(1E-8)
+        // .with_window(2)
+        .with_tolerance(1E-12)
+        // .with_tolerance(1E-8)
         .build();
     let mut x = Vector::new(M.rows());
 
