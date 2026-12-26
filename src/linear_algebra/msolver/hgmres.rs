@@ -231,7 +231,7 @@ impl MSolver for Hgmres {
             }
 
             #[cfg(debug_assertions)]
-            log::debug!("iter: {}, residual: {:10.6E}", iter, residual);
+            log::debug!("iter: {}, residual: {:>10.6E}", iter, residual);
         }
 
         Ok(())

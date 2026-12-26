@@ -5,6 +5,7 @@ mod gs;
 mod hgmres;
 
 pub use cg::ConjugateGradientBuilder;
+pub use dqgmres::DqgmresBuilder;
 pub use gmres::GmresBuilder;
 pub use gs::GaussSeidelBuilder;
 pub use hgmres::HgmresBuilder;

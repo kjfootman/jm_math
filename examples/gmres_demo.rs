@@ -16,8 +16,8 @@ fn main() -> Result<(), Error> {
         .with_max_iter(500)
         .with_restart(30)
         // .with_restart(15)
-        // .with_tolerance(1E-12)
-        .with_tolerance(1E-8)
+        .with_tolerance(1E-12)
+        // .with_tolerance(1E-8)
         .build();
     let mut x = Vector::new(M.rows());
 
@@ -40,6 +40,10 @@ fn main() -> Result<(), Error> {
     }
 
     log::info!("Elapsed time: {:.2} sec", start.elapsed().as_secs_f32());
+
+    // x.iter()
+    //     .enumerate()
+    //     .for_each(|(i, value)| println!("x[{i}] = {value:.4}"));
 
     Ok(())
 }
