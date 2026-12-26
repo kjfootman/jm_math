@@ -216,6 +216,7 @@ impl<'a> WithSimd for VectorScaleAddAssignMany<'a> {
         let (out_head, out_tail) = S::as_mut_simd_f64s(self.out);
         let mut i = 0;
 
+        // 4-way 언롤링
         while i + 4 <= vecs.len() {
             let s0 = scales[i];
             let s1 = scales[i + 1];

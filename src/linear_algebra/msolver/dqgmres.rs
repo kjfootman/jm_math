@@ -2,11 +2,7 @@ use crate::{
     error::Error,
     linear_algebra::{
         givens,
-        matrix::{
-            Matrix,
-            csr::CSRMatrix,
-            // dense::{DenseMatrix, DenseMatrixArgs, DenseMatrixRef, Layout},
-        },
+        matrix::{Matrix, csr::CSRMatrix},
         msolver::MSolver,
         preconditioner as pc,
         vector::Vector,
@@ -117,8 +113,6 @@ impl MSolver for Dqgmres {
             let start_idx = diag_idx.saturating_sub(window - 1);
             let subdiag_idx = diag_idx + 1;
 
-            // h.fill(0.0);
-            // h[start_idx..].fill(0.0);
             h[0..start_idx].fill(0.0);
             for i in 0..(j + 1).min(window) {
                 let h_idx = start_idx + i;
@@ -133,8 +127,6 @@ impl MSolver for Dqgmres {
 
             // H[j] 에 given's rotation 적용
             for i in 0..diag_idx {
-                // for i in start_idx..diag_idx {
-                // FIX: 오류수정 필요 --> j = 2일 때 인덱스 밀림
                 let idx = i + window.saturating_sub(j);
                 let c = cos[idx];
                 let s = sin[idx];
@@ -155,11 +147,6 @@ impl MSolver for Dqgmres {
                     Error::ValueError("Failed to get the element of index 0 from V".into())
                 })?;
                 V.push_back(v);
-
-                // gamma
-                //     .iter()
-                //     .enumerate()
-                //     .for_each(|(i, v)| println!("gamma[{i}]: {v:.4}"));
             } else {
                 // v[j + 1] 업데이트
                 let mut v = V.pop_front().ok_or_else(|| {
@@ -188,7 +175,6 @@ impl MSolver for Dqgmres {
             }
 
             // p 벡터 업데이트
-
             let mut p = P.pop_front().ok_or_else(|| {
                 Error::ValueError("iter: {iter} - Failed to get the first element from V".into())
             })?;
@@ -210,17 +196,11 @@ impl MSolver for Dqgmres {
             // update solution
             x.scale_add_assign(gamma[0], &p)?;
 
-            // save the p
             P.push_back(p);
 
-            // *residual = gamma[1].abs() / b_mag;
-
+            // calculate exact residual
             r.calc_residual(b, A, x)?;
             *residual = r.magnitude()? / b_mag;
-
-            // residual update
-            // r.calc_residual(b, A, x)?;
-            // *residual = r.magnitude()? / b_mag;
 
             *iter += 1;
 
