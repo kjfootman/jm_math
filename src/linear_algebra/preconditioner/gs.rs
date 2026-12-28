@@ -1,3 +1,5 @@
+use crate::{error::Error, linear_algebra::level_schedule::LevelSchedule};
+
 pub struct GaussSeidel {}
 
 #[cfg(test)]

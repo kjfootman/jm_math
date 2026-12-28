@@ -222,6 +222,7 @@ impl Matrix for CSRMatrix {
 
 /// Returns pointers to the diagonal elements.
 pub fn find_diag_ptr(row_ptr: &[u32], col_indices: &[u32]) -> Result<Vec<u32>, Error> {
+    //? 최적인지 확인 필요
     let m = row_ptr.len() - 1;
     let chunk_size = simd::calc_chunk_size(m);
     let mut diag_ptr = vec![0; m];
@@ -327,6 +328,51 @@ mod tests {
         });
 
         assert_eq!(M0, M1);
+
+        Ok(())
+    }
+
+    #[test]
+    fn depth() -> Result<(), Error> {
+        // 3  1  0  1  0  0
+        // 1  3  1  0  1  0
+        // 0  1  3  0  0  1
+        // 1  0  0  3  1  0
+        // 0  1  0  1  3  1
+        // 0  0  1  0  1  3
+        let (rows, cols) = (6, 6);
+        let row_ptr = vec![0, 3, 7, 10, 13, 17, 20];
+
+        #[rustfmt::skip]
+        let values = vec![
+            3.0, 1.0, 1.0,
+            1.0, 3.0, 1.0, 1.0,
+            1.0, 3.0, 1.0,
+            1.0, 3.0, 1.0,
+            1.0, 1.0, 3.0, 1.0,
+            1.0, 1.0, 3.0,
+        ];
+
+        #[rustfmt::skip]
+        let col_indices = vec![
+            0, 1, 3,
+            0, 1, 2, 4,
+            1, 2, 5,
+            0, 3, 4,
+            1, 3, 4, 5,
+            2, 4, 5
+        ];
+
+        let diag_ptr = find_diag_ptr(&row_ptr, &col_indices);
+
+        let matrix = CSRMatrix::from_args(CSRMatrixArgs {
+            rows,
+            cols,
+            row_ptr,
+            col_indices,
+            values,
+            diag_ptr: diag_ptr.ok(),
+        });
 
         Ok(())
     }
