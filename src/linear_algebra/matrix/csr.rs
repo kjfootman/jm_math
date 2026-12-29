@@ -208,6 +208,29 @@ impl CSRMatrix {
 
         self
     }
+
+    pub(crate) fn compute_lower_depth(&self) -> Result<Vec<i32>, Error> {
+        let ia = self.row_ptr();
+        let ja = self.col_indices();
+        let diag_ptr = self
+            .diag_ptr()
+            .ok_or_else(|| Error::ValueError("Diagonal pointer has not been initialized".into()))?;
+        let m = self.rows();
+        let mut depth = vec![0; m];
+
+        for i in 0..m {
+            let start = ia[i] as usize;
+            let end = diag_ptr[i] as usize;
+
+            depth[i] = ja[start..end]
+                .iter()
+                .map(|&j| depth[j as usize])
+                .max()
+                .map_or(0, |d| d + 1);
+        }
+
+        Ok(depth)
+    }
 }
 
 impl Matrix for CSRMatrix {
@@ -340,6 +363,8 @@ mod tests {
         // 1  0  0  3  1  0
         // 0  1  0  1  3  1
         // 0  0  1  0  1  3
+        test_utils::init_env_logger();
+
         let (rows, cols) = (6, 6);
         let row_ptr = vec![0, 3, 7, 10, 13, 17, 20];
 
@@ -372,6 +397,11 @@ mod tests {
             col_indices,
             values,
             diag_ptr: diag_ptr.ok(),
+        });
+
+        let depth = matrix.compute_lower_depth()?;
+        depth.iter().enumerate().for_each(|(i, value)| {
+            println!("depth[{i}] = {value}");
         });
 
         Ok(())

@@ -1,6 +1,6 @@
-mod gs;
 mod identity;
 mod jacobi;
+mod sor;
 
 use crate::error::Error;
 pub use identity::Idendity;
