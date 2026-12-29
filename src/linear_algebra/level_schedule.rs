@@ -1,5 +1,6 @@
 use crate::error::Error;
 
+#[derive(Debug)]
 pub struct LevelSchedule {
     level_ptr: Vec<usize>,
     perm: Vec<u32>,
@@ -62,6 +63,14 @@ impl LevelSchedule {
         let end = self.level_ptr[level + 1];
 
         &self.perm[start..end]
+    }
+
+    pub fn level_ptr(&self) -> &[usize] {
+        &self.level_ptr
+    }
+
+    pub fn permutation(&self) -> &[u32] {
+        &self.perm
     }
 }
 

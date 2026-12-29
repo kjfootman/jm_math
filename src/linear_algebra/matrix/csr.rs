@@ -209,7 +209,7 @@ impl CSRMatrix {
         self
     }
 
-    pub(crate) fn compute_lower_depth(&self) -> Result<Vec<i32>, Error> {
+    pub(crate) fn compute_lower_depth(&self) -> Result<Vec<u32>, Error> {
         let ia = self.row_ptr();
         let ja = self.col_indices();
         let diag_ptr = self
@@ -231,6 +231,8 @@ impl CSRMatrix {
 
         Ok(depth)
     }
+
+    // pub(crate) fn compute_upper_depth(&sel)
 }
 
 impl Matrix for CSRMatrix {
@@ -245,7 +247,6 @@ impl Matrix for CSRMatrix {
 
 /// Returns pointers to the diagonal elements.
 pub fn find_diag_ptr(row_ptr: &[u32], col_indices: &[u32]) -> Result<Vec<u32>, Error> {
-    //? 최적인지 확인 필요
     let m = row_ptr.len() - 1;
     let chunk_size = simd::calc_chunk_size(m);
     let mut diag_ptr = vec![0; m];
@@ -277,10 +278,6 @@ pub fn find_diag_ptr(row_ptr: &[u32], col_indices: &[u32]) -> Result<Vec<u32>, E
 mod tests {
     use super::*;
     use crate::test_utils;
-
-    // fn init() {
-    //     let _ = env_logger::builder().is_test(true).try_init();
-    // }
 
     #[test]
     fn diagonal() -> Result<(), Error> {
@@ -363,7 +360,6 @@ mod tests {
         // 1  0  0  3  1  0
         // 0  1  0  1  3  1
         // 0  0  1  0  1  3
-        test_utils::init_env_logger();
 
         let (rows, cols) = (6, 6);
         let row_ptr = vec![0, 3, 7, 10, 13, 17, 20];
@@ -399,10 +395,11 @@ mod tests {
             diag_ptr: diag_ptr.ok(),
         });
 
+        // lower depth 검증
         let depth = matrix.compute_lower_depth()?;
-        depth.iter().enumerate().for_each(|(i, value)| {
-            println!("depth[{i}] = {value}");
-        });
+        assert_eq!(vec![0, 1, 2, 1, 2, 3], depth);
+
+        // upper depth 검증
 
         Ok(())
     }

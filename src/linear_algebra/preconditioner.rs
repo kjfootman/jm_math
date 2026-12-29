@@ -5,6 +5,7 @@ mod sor;
 use crate::error::Error;
 pub use identity::Idendity;
 pub use jacobi::Jacobi;
+pub use sor::Sor;
 
 pub trait Preconditioner {
     fn label(&self) -> &'static str;

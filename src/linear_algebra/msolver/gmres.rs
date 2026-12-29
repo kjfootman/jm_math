@@ -312,8 +312,9 @@ mod tests {
             .with_restart(2)
             .build();
 
-        let pc = pc::Idendity;
+        // let pc = pc::Idendity;
         // let pc = pc::Jacobi::new(&M)?;
+        let pc = pc::Sor::new(1.0, &M)?;
 
         // gmres 솔버
         gmres.solve(&M, &pc, &b, &mut x)?;
@@ -355,8 +356,9 @@ mod tests {
             // .with_restart(2)
             .build();
 
-        let pc = pc::Idendity;
+        // let pc = pc::Idendity;
         // let pc = pc::Jacobi::new(&M)?;
+        let pc = pc::Sor::new(1.0, &M)?;
 
         // gmres 솔버
         gmres.solve(&M, &pc, &b, &mut x)?;
