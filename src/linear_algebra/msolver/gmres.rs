@@ -158,7 +158,9 @@ impl MSolver for Gmres {
             }
 
             // solve the upper triangular
-            triangular::solve_upper(H, g, y)?;
+            // TODO: arnoldi process가 조기 종료될 경우 y 길이 조정 필요
+            triangular::solve_upper(H, g, &mut y[0..restart])?;
+            // triangular::solve_upper(H, g, &mut y[..3])?;
 
             // update solution
             // r.fill(0.0);
@@ -308,8 +310,8 @@ mod tests {
             .with_max_iter(50)
             .with_tolerance(1E-7)
             // restart 최대 4까지 가능 --> basis 벡터 4개
-            // .with_restart(4)
-            .with_restart(2)
+            .with_restart(4)
+            // .with_restart(2)
             .build();
 
         // let pc = pc::Idendity;

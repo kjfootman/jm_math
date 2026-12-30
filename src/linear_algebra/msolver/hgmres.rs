@@ -206,7 +206,7 @@ impl MSolver for Hgmres {
                 z.scale_add_assign_many(&d[0..j + 1], &U[0..j + 1])?;
             }
 
-            triangular::solve_upper(H, g, y)?;
+            triangular::solve_upper(H, g, &mut y[0..restart])?;
 
             //-----------------------------------------------------------------------------//
             // update solution
@@ -374,7 +374,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     #[test]
-    fn hh_gmres() -> Result<(), Error> {
+    fn hh_gmres_symm() -> Result<(), Error> {
         test_utils::init_env_logger();
 
         let M = test_utils::symm_4x4_csr()?;
@@ -385,12 +385,17 @@ mod tests {
             .with_max_iter(50)
             .with_tolerance(1E-7)
             // restart 최대 4까지 가능 --> basis 벡터 4개
-            // .with_restart(4)
-            .with_restart(3)
+            .with_restart(4)
+            // .with_restart(3)
             .build();
 
+        // preconditioner
+        // let pc = pc::Idendity;
+        // let pc = pc::Jacobi::new(&M)?;
+        let pc = pc::Sor::new(1.0, &M)?;
+
         // hgmres 솔버
-        hgmres.solve(&M, &pc::Idendity, &b, &mut x)?;
+        hgmres.solve(&M, &pc, &b, &mut x)?;
 
         // 수렴성 테스트
         assert!(
@@ -424,8 +429,8 @@ mod tests {
             .with_max_iter(50)
             .with_tolerance(1E-7)
             // restart 최대 4까지 가능 --> basis 벡터 4개
-            // .with_restart(4)
-            .with_restart(3)
+            .with_restart(4)
+            // .with_restart(3)
             // .with_restart(2)
             .build();
 
