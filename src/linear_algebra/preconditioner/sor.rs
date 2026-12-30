@@ -1,14 +1,14 @@
 use crate::{
     error::Error,
     linear_algebra::{
-        level_schedule::LevelSchedule, matrix::csr::CSRMatrix, preconditioner::Preconditioner,
+        level_schedule::LevelSchedule, matrix::csr::CSRMatrix, preconditioner::Preconditioner, simd,
     },
 };
 
 // M = L + D / w
 pub struct Sor<'a> {
-    omega: f64,
     matrix: &'a CSRMatrix,
+    scaled_inv_diag: Vec<f64>,
     lower_schedule: LevelSchedule,
 }
 
@@ -16,10 +16,23 @@ impl<'a> Sor<'a> {
     pub fn new(omega: f64, matrix: &'a CSRMatrix) -> Result<Self, Error> {
         let depth = matrix.compute_lower_depth()?;
         let lower_schedule = LevelSchedule::build(&depth)?;
+        let diag_ptr = matrix.diag_ptr().ok_or_else(|| {
+            Error::ValueError("The diagonal pointer has not been initialized".into())
+        })?;
+        let aa = matrix.values();
+        let arch = simd::arch();
+
+        // 대각 성분의 역수 * omega 배열 계산
+        let mut scaled_inv_diag: Vec<f64> = diag_ptr.iter().map(|&i| aa[i as usize]).collect();
+        arch.dispatch(|| {
+            for value in &mut scaled_inv_diag {
+                *value = omega / *value;
+            }
+        });
 
         let sor = Self {
-            omega,
             matrix,
+            scaled_inv_diag,
             lower_schedule,
         };
 
@@ -37,7 +50,7 @@ impl<'a> Sor<'a> {
         let level = self.lower_schedule.level_ptr();
         let q = self.lower_schedule.permutation();
         let nlev = level.len() - 1;
-        let w = self.omega;
+        let scaled_inv_diag = self.scaled_inv_diag();
 
         for lev in 0..nlev {
             let j1 = level[lev];
@@ -50,11 +63,16 @@ impl<'a> Sor<'a> {
                 for j in ia1[i]..diag_ptr[i] {
                     x[i] -= al[j as usize] * x[ja1[j as usize] as usize];
                 }
-                x[i] *= w / al[diag_ptr[i] as usize];
+                // x[i] *= w / al[diag_ptr[i] as usize];
+                x[i] *= scaled_inv_diag[i];
             }
         }
 
         Ok(())
+    }
+
+    fn scaled_inv_diag(&self) -> &[f64] {
+        &self.scaled_inv_diag
     }
 }
 
