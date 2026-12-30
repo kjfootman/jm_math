@@ -107,7 +107,7 @@ impl MSolver for Gmres {
             v.scale(beta.recip(), r);
 
             // 4. g = beta * e0
-            // g.fill(0.0);
+            g.fill(0.0);
             g[0] = beta;
 
             for j in 0..restart {
@@ -353,8 +353,8 @@ mod tests {
             .with_max_iter(50)
             .with_tolerance(1E-7)
             // restart 최대 4까지 가능 --> basis 벡터 4개
-            // .with_restart(4)
-            .with_restart(3)
+            .with_restart(4)
+            // .with_restart(3)
             // .with_restart(2)
             .build();
 

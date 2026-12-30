@@ -50,7 +50,7 @@ impl<'a> Sor<'a> {
                 for j in ia1[i]..diag_ptr[i] {
                     x[i] -= al[j as usize] * x[ja1[j as usize] as usize];
                 }
-                x[i] /= w * al[diag_ptr[i] as usize];
+                x[i] *= w / al[diag_ptr[i] as usize];
             }
         }
 

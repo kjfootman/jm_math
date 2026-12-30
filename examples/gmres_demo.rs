@@ -24,6 +24,7 @@ fn main() -> Result<(), Error> {
     let start = Instant::now();
     // let precon = pc::Idendity::new();
     let precon = pc::Jacobi::new(&M)?;
+    // let precon = pc::Sor::new(1.0, &M)?;
 
     match gmres.solve(&M, &precon, &b, &mut x) {
         Ok(_) => {

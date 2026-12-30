@@ -22,19 +22,33 @@
 
 ## 솔버 개발
 
-- [ ] SOR(w) 솔버 개발
-- [x] GMRES 솔버 개발
+- SOR(w) 개발
+  - [ ] 솔버 개발
+  - [ ] 병렬화 개발
+- GMRES 솔버 개발
+  - [x] 솔버 개발
   - [x] Given's rotation 개발
   - [ ] bound_uncheck 적용
-- [x] HGMRES 솔버 개발
-  - [x] variation 구현
-- [ ] DQGMRES 솔버 개발
-- [x] Conjugate Gradient 솔버 개발
-- [x] Gauss-Seidel 솔버 bound check 해제
-- [x] 각 솔버 별 initialize 매소드 추가
+- HGMRES 솔버 개발
+  - [x] 솔버 개발
+  - [x] variation 방법 구현
+- DQGMRES 솔버 개발
+  - [x] 솔버 개발
+- Conjugate Gradient 개발
+  - [x] 솔버 개발
+- Gauss-Seidel
+  - [x] 솔버 개발
+  - [x] bound check 해제
+- 각 솔버 별 initialize 매소드 추가
 
 ## Preconditioner 개발
 - [x] Jacobi Preconditioner 개발
 - [ ] ILU Preconditioner 개발
 - [ ] SOR(w) Preconditioner 개발
+  - [ ] 병렬화 개발
 - [ ] Level scheduling 기법 개발
+
+## 에러수정
+
+- [x] SOR(1.0)를 적용해서 GMRES(4)로 symm_4x4 계산을 수행하면 NaN 에러 발생
+  -  Arnoldi process 조기 종료 --> restart로 조기 종료 시 y 배열 크기 조정
