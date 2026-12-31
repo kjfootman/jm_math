@@ -1,7 +1,10 @@
 use crate::{
     error::Error,
     linear_algebra::{
-        level_schedule::LevelSchedule, matrix::csr::CSRMatrix, preconditioner::Preconditioner, simd,
+        level_schedule::LevelSchedule,
+        matrix::csr::CSRMatrix,
+        preconditioner::Preconditioner,
+        simd::{self, SendPtr},
     },
 };
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
@@ -42,69 +45,75 @@ impl<'a> Sor<'a> {
 
     /// Multi-threading forward sweeping 방법
     /// - level 당 행 수가 적으면 오히려 rayon 작업 분배 비용 증가로 연산 시간 증가
-    // fn forward_sweep_par(&self, b: &[f64], x: &mut [f64]) -> Result<(), Error> {
-    //     let n = x.len();
-    //     let ia1 = self.matrix.row_ptr();
-    //     let ja1 = self.matrix.col_indices();
-    //     let diag_ptr = self
-    //         .matrix
-    //         .diag_ptr()
-    //         .ok_or_else(|| Error::ValueError("Diagonal pointer has not been initialized".into()))?;
-    //     let al = self.matrix.values();
-    //     let scaled_inv_diag = self.scaled_inv_diag();
-    //     let level = self.lower_schedule.level_ptr();
-    //     let q = self.lower_schedule.permutation();
-    //     let nlev = self.lower_schedule.num_levels();
+    fn forward_sweep_par(&self, b: &[f64], x: &mut [f64]) -> Result<(), Error> {
+        // let n = x.len();
+        const PAR_THRESHOLD: usize = 128;
+        let ia1 = self.matrix.row_ptr();
+        let ja1 = self.matrix.col_indices();
+        let diag_ptr = self
+            .matrix
+            .diag_ptr()
+            .ok_or_else(|| Error::ValueError("Diagonal pointer has not been initialized".into()))?;
+        let al = self.matrix.values();
+        let scaled_inv_diag = self.scaled_inv_diag();
+        let level = self.lower_schedule.level_ptr();
+        let q = self.lower_schedule.permutation();
+        let x_ptr = SendPtr(x.as_mut_ptr());
 
-    //     for range in level.windows(2) {
-    //         let (start, end) = (range[0], range[1]);
-    //         let x_ptr = SendPtr(x.as_mut_ptr());
+        // 행 계산 커널
+        #[rustfmt::skip]
+        let process_row = |k: usize| {
+            let i = q[k] as usize;
+            let row_start = ia1[i] as usize;
+            let row_end = diag_ptr[i] as usize;
 
-    //         (start..end).into_par_iter().for_each(|k| {
-    //             let i = q[k] as usize;
-    //             let row_start = ia1[i] as usize;
-    //             let row_end = diag_ptr[i] as usize;
+            unsafe {
+                let ptr = x_ptr.as_ptr();
+                let mut idx = row_start;
 
-    //             unsafe {
-    //                 // x_ptr.0에 직접 접근하면 캡처 에러 발생
-    //                 let ptr = x_ptr.as_ptr();
-    //                 let mut idx = row_start;
+                let mut s0 = 0.0;
+                let mut s1 = 0.0;
+                let mut s2 = 0.0;
+                let mut s3 = 0.0;
 
-    //                 // ILP 최적화를 위한 분리된 누적 변수
-    //                 let mut s0 = 0.0;
-    //                 let mut s1 = 0.0;
-    //                 let mut s2 = 0.0;
-    //                 let mut s3 = 0.0;
+                // 4-way Unrolling
+                while row_end - idx >= 4 {
+                    s0 += *al.get_unchecked(idx) * *ptr.add(*ja1.get_unchecked(idx) as usize);
+                    s1 += *al.get_unchecked(idx + 1) * *ptr.add(*ja1.get_unchecked(idx + 1) as usize);
+                    s2 += *al.get_unchecked(idx + 2) * *ptr.add(*ja1.get_unchecked(idx + 2) as usize);
+                    s3 += *al.get_unchecked(idx + 3) * *ptr.add(*ja1.get_unchecked(idx + 3) as usize);
+                    idx += 4;
+                }
 
-    //                 //  4-way Loop Unrolling (희소 행렬에 효과적)
-    //                 while idx + 3 < row_end {
-    //                     s0 += *al.get_unchecked(idx) * *ptr.add(*ja1.get_unchecked(idx) as usize);
-    //                     s1 += *al.get_unchecked(idx + 1)
-    //                         * *ptr.add(*ja1.get_unchecked(idx + 1) as usize);
-    //                     s2 += *al.get_unchecked(idx + 2)
-    //                         * *ptr.add(*ja1.get_unchecked(idx + 2) as usize);
-    //                     s3 += *al.get_unchecked(idx + 3)
-    //                         * *ptr.add(*ja1.get_unchecked(idx + 3) as usize);
-    //                     idx += 4;
-    //                 }
+                let mut sum = s0 + s1 + s2 + s3;
 
-    //                 // 4개로 나누어 떨어지지 않는 남은 성분들 처리
-    //                 let mut sum = s0 + s1 + s2 + s3;
-    //                 while idx < row_end {
-    //                     let col = *ja1.get_unchecked(idx) as usize;
-    //                     let val = *al.get_unchecked(idx);
-    //                     sum += val * *ptr.add(col);
-    //                     idx += 1;
-    //                 }
+                while idx < row_end {
+                    let col = *ja1.get_unchecked(idx) as usize;
+                    let val = *al.get_unchecked(idx);
 
-    //                 let val_i = (b[i] - sum) * scaled_inv_diag[i];
-    //                 *ptr.add(i) = val_i;
-    //             }
-    //         });
-    //     }
+                    sum += val * *ptr.add(col);
+                    idx += 1;
+                }
 
-    //     Ok(())
-    // }
+                *ptr.add(i) = (b[i] - sum) * scaled_inv_diag[i];
+            }
+        };
+
+        for range in level.windows(2) {
+            let (start, end) = (range[0], range[1]);
+
+            // level 당 행 수가 PAR_THRESHOLD 보다 크면 into_par_iter() 적용
+            // 작으면 into_iter() 적용
+            // Hybrid Scheduling
+            if end - start >= PAR_THRESHOLD {
+                (start..end).into_par_iter().for_each(process_row);
+            } else {
+                (start..end).for_each(process_row);
+            }
+        }
+
+        Ok(())
+    }
 
     /// Sequencial forward sweeping 방법
     /// - LevelSchedule 사용하지 않음
@@ -130,7 +139,8 @@ impl<'a> Sor<'a> {
             let mut s3 = 0.0;
 
             // 4-way Unrolling
-            while j + 3 < end {
+            // while j + 3 < end {
+            while end - j >= 4 {
                 s0 += al[j] * x[ja1[j] as usize];
                 s1 += al[j + 1] * x[ja1[j + 1] as usize];
                 s2 += al[j + 2] * x[ja1[j + 2] as usize];
@@ -161,12 +171,12 @@ impl<'a> Sor<'a> {
 
 impl<'a> Preconditioner for Sor<'a> {
     fn label(&self) -> &'static str {
-        // format!("with SOR({}) preconditioner", self.omega).as_str()
         ""
     }
 
     fn preconditioning(&self, v: &[f64], inplace: &mut [f64]) -> Result<(), Error> {
-        self.forward_sweep(v, inplace)?;
+        // self.forward_sweep(v, inplace)?;
+        self.forward_sweep_par(v, inplace)?;
         Ok(())
     }
 }

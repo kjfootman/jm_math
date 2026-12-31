@@ -375,6 +375,22 @@ impl<'a> WithSimd for VectorNeg<'a> {
     }
 }
 
+/// Raw Pointer를 스레드 간에 안전하게 전송하기 위한 래퍼 구조체
+/// Zero-cost abstraction으로, 런타임 성능 오버헤드 없음
+#[derive(Clone, Copy)]
+pub struct SendPtr<T>(pub *mut T);
+impl<T> SendPtr<T> {
+    pub fn as_ptr(&self) -> *mut T {
+        self.0
+    }
+}
+
+// 컴파일러에게 이 타입이 스레드 간에 이동(Send)하고
+// 여러 스레드에서 참조(Sync)되어도 안전하다고 명시적으로 약속
+// (단, 실제 안전성 보장은 알고리즘을 짜는 개발자의 몫)
+unsafe impl<T> Send for SendPtr<T> {}
+unsafe impl<T> Sync for SendPtr<T> {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
