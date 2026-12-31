@@ -1,14 +1,9 @@
-pub mod givens;
-pub mod householder;
+mod givens;
+mod householder;
+mod level_schedule;
 pub mod matrix;
 pub mod msolver;
 pub mod preconditioner;
 mod simd;
-pub mod triangular;
+mod triangular;
 pub mod vector;
-
-// pub use matrix::{
-//     Matrix,
-//     csr::{self, CSRMatrix, CSRMatrixArgs},
-// };
-// pub use vector::Vector;

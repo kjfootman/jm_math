@@ -208,6 +208,31 @@ impl CSRMatrix {
 
         self
     }
+
+    pub(crate) fn compute_lower_depth(&self) -> Result<Vec<u32>, Error> {
+        let ia = self.row_ptr();
+        let ja = self.col_indices();
+        let diag_ptr = self
+            .diag_ptr()
+            .ok_or_else(|| Error::ValueError("Diagonal pointer has not been initialized".into()))?;
+        let m = self.rows();
+        let mut depth = vec![0; m];
+
+        for i in 0..m {
+            let start = ia[i] as usize;
+            let end = diag_ptr[i] as usize;
+
+            depth[i] = ja[start..end]
+                .iter()
+                .map(|&j| depth[j as usize])
+                .max()
+                .map_or(0, |d| d + 1);
+        }
+
+        Ok(depth)
+    }
+
+    // pub(crate) fn compute_upper_depth(&sel)
 }
 
 impl Matrix for CSRMatrix {
@@ -253,10 +278,6 @@ pub fn find_diag_ptr(row_ptr: &[u32], col_indices: &[u32]) -> Result<Vec<u32>, E
 mod tests {
     use super::*;
     use crate::test_utils;
-
-    // fn init() {
-    //     let _ = env_logger::builder().is_test(true).try_init();
-    // }
 
     #[test]
     fn diagonal() -> Result<(), Error> {
@@ -327,6 +348,58 @@ mod tests {
         });
 
         assert_eq!(M0, M1);
+
+        Ok(())
+    }
+
+    #[test]
+    fn depth() -> Result<(), Error> {
+        // 3  1  0  1  0  0
+        // 1  3  1  0  1  0
+        // 0  1  3  0  0  1
+        // 1  0  0  3  1  0
+        // 0  1  0  1  3  1
+        // 0  0  1  0  1  3
+
+        let (rows, cols) = (6, 6);
+        let row_ptr = vec![0, 3, 7, 10, 13, 17, 20];
+
+        #[rustfmt::skip]
+        let values = vec![
+            3.0, 1.0, 1.0,
+            1.0, 3.0, 1.0, 1.0,
+            1.0, 3.0, 1.0,
+            1.0, 3.0, 1.0,
+            1.0, 1.0, 3.0, 1.0,
+            1.0, 1.0, 3.0,
+        ];
+
+        #[rustfmt::skip]
+        let col_indices = vec![
+            0, 1, 3,
+            0, 1, 2, 4,
+            1, 2, 5,
+            0, 3, 4,
+            1, 3, 4, 5,
+            2, 4, 5
+        ];
+
+        let diag_ptr = find_diag_ptr(&row_ptr, &col_indices);
+
+        let matrix = CSRMatrix::from_args(CSRMatrixArgs {
+            rows,
+            cols,
+            row_ptr,
+            col_indices,
+            values,
+            diag_ptr: diag_ptr.ok(),
+        });
+
+        // lower depth 검증
+        let depth = matrix.compute_lower_depth()?;
+        assert_eq!(vec![0, 1, 2, 1, 2, 3], depth);
+
+        // upper depth 검증
 
         Ok(())
     }

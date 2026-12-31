@@ -3,10 +3,10 @@ use crate::{
     linear_algebra::{matrix::csr::CSRMatrix, preconditioner::Preconditioner, simd},
 };
 
-// TODO 자사용 가능하도록 매소드 추가 필요
+// TODO 재사용 가능하도록 매소드 추가 필요
 pub struct Jacobi {
     // inverse values of the diagonal elements.
-    diag_values: Vec<f64>,
+    diag_inv_values: Vec<f64>,
 }
 
 impl Jacobi {
@@ -16,18 +16,18 @@ impl Jacobi {
             .ok_or_else(|| Error::ValueError("Not initialized dia_ptr".to_string()))?;
         let values = matrix.values();
 
-        let diag_values = diag_ptr
+        let diag_inv_values = diag_ptr
             .iter()
             .map(|&idx| values[idx as usize].recip())
             .collect();
 
-        Ok(Jacobi { diag_values })
+        Ok(Jacobi { diag_inv_values })
     }
 }
 
 impl Preconditioner for Jacobi {
-    fn label(&self) -> &'static str {
-        "with Jacobi preconditioner"
+    fn label(&self) -> String {
+        "with Jacobi preconditioner".to_string()
     }
 
     fn preconditioning(&self, v: &[f64], inplace: &mut [f64]) -> Result<(), Error> {
@@ -44,7 +44,7 @@ impl Preconditioner for Jacobi {
             inplace
                 .iter_mut()
                 .zip(v)
-                .zip(self.diag_values.iter())
+                .zip(self.diag_inv_values.iter())
                 .for_each(|((inplace, &v), &diag_value)| *inplace = v * diag_value);
         });
 

@@ -107,7 +107,7 @@ impl MSolver for Gmres {
             v.scale(beta.recip(), r);
 
             // 4. g = beta * e0
-            // g.fill(0.0);
+            g.fill(0.0);
             g[0] = beta;
 
             for j in 0..restart {
@@ -158,7 +158,9 @@ impl MSolver for Gmres {
             }
 
             // solve the upper triangular
-            triangular::solve_upper(H, g, y)?;
+            // TODO: arnoldi process가 조기 종료될 경우 y 길이 조정 필요
+            triangular::solve_upper(H, g, &mut y[0..restart])?;
+            // triangular::solve_upper(H, g, &mut y[..3])?;
 
             // update solution
             // r.fill(0.0);
@@ -308,12 +310,13 @@ mod tests {
             .with_max_iter(50)
             .with_tolerance(1E-7)
             // restart 최대 4까지 가능 --> basis 벡터 4개
-            // .with_restart(4)
-            .with_restart(2)
+            .with_restart(4)
+            // .with_restart(2)
             .build();
 
-        let pc = pc::Idendity;
+        // let pc = pc::Idendity;
         // let pc = pc::Jacobi::new(&M)?;
+        let pc = pc::Sor::new(1.0, &M)?;
 
         // gmres 솔버
         gmres.solve(&M, &pc, &b, &mut x)?;
@@ -350,13 +353,14 @@ mod tests {
             .with_max_iter(50)
             .with_tolerance(1E-7)
             // restart 최대 4까지 가능 --> basis 벡터 4개
-            // .with_restart(4)
-            .with_restart(3)
+            .with_restart(4)
+            // .with_restart(3)
             // .with_restart(2)
             .build();
 
-        let pc = pc::Idendity;
+        // let pc = pc::Idendity;
         // let pc = pc::Jacobi::new(&M)?;
+        let pc = pc::Sor::new(1.0, &M)?;
 
         // gmres 솔버
         gmres.solve(&M, &pc, &b, &mut x)?;

@@ -9,6 +9,10 @@ use approx::{AbsDiffEq, RelativeEq};
 
 /// initializes the env_logger
 pub(crate) fn init_env_logger() {
+    unsafe {
+        std::env::set_var("RUST_LOG", "jm_lib=debug");
+    }
+
     let _ = env_logger::builder()
         .format_timestamp_secs()
         .is_test(true)
