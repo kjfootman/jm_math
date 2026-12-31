@@ -66,7 +66,7 @@ impl<'a> Sor<'a> {
         #[cfg(test)]
         log::info!("forward_sweep_par");
 
-        const PAR_THRESHOLD: usize = 128;
+        // const PAR_THRESHOLD: usize = 128;
         let matrix = self.matrix;
         let ia1 = matrix.row_ptr();
         let ja1 = matrix.col_indices();
@@ -80,6 +80,11 @@ impl<'a> Sor<'a> {
             .as_ref()
             .ok_or_else(|| Error::ValueError("lower_schedule has not been initialized".into()))?;
 
+        let SweepStrategy::LevelScheduled { threshold } = self.strategy else {
+            return Err(Error::ValueError(
+                "LevelScheduled strategy is required".into(),
+            ));
+        };
         let level = lower_schedule.level_ptr();
         let q = lower_schedule.permutation();
         let x_ptr = SendPtr(x.as_mut_ptr());
@@ -126,10 +131,10 @@ impl<'a> Sor<'a> {
         for range in level.windows(2) {
             let (start, end) = (range[0], range[1]);
 
-            // level 당 행 수가 PAR_THRESHOLD 보다 크면 into_par_iter() 적용
+            // level 당 행 수가 threshold 보다 크면 into_par_iter() 적용
             // 작으면 into_iter() 적용
             // Hybrid Scheduling
-            if end - start >= PAR_THRESHOLD {
+            if end - start >= threshold {
                 (start..end).into_par_iter().for_each(process_row);
             } else {
                 (start..end).for_each(process_row);
@@ -251,14 +256,65 @@ mod tests {
         let mut x = Vector::new(rows);
 
         // SOR preconditioning 수행
+        // w = 1 결과 검증
         let mut sor = Sor::new(1.0, &matrix)?;
         sor.with_level_schedule(SweepStrategy::Sequential)?;
         sor.preconditioning(&v, &mut x)?;
 
-        // 결과 검증
         assert_relative_eq!(
             x,
             Vector::from(vec![1.0; 3]),
+            epsilon = 1E-10,
+            max_relative = 1E-6
+        );
+
+        // w = 1.2 결과 검증
+        let v = Vector::from(vec![1.0 / 1.2, 4.0 + 5.0 / 1.2, 7.0 + 8.0 + 9.0 / 1.2]);
+        let mut x = Vector::new(rows);
+
+        let sor = Sor::new(1.2, &matrix)?;
+        sor.preconditioning(&v, &mut x)?;
+
+        assert_relative_eq!(
+            x,
+            Vector::from(vec![1.0; 3]),
+            epsilon = 1E-10,
+            max_relative = 1E-6
+        );
+
+        // 6 x 6 행렬 테스트
+        let (rows, cols) = (6, 6);
+        let row_ptr = vec![0, 1, 2, 5, 7, 10, 13];
+        let col_indices = vec![0, 1, 0, 1, 2, 0, 3, 1, 2, 4, 3, 4, 5];
+        let diag_ptr = find_diag_ptr(&row_ptr, &col_indices);
+        #[rustfmt::skip]
+        let values = vec![
+            4.0,
+            5.0,
+            1.0, 2.0, 6.0,
+            3.0, 7.0,
+            4.0, 2.0, 8.0,
+            1.0, 3.0, 9.0,
+        ];
+
+        let matrix = CSRMatrix::from_args(CSRMatrixArgs {
+            rows,
+            cols,
+            row_ptr,
+            col_indices,
+            values,
+            diag_ptr: diag_ptr.ok(),
+        });
+        let v = Vector::from(vec![4.0, 5.0, 9.0, 10.0, 14.0, 13.0]);
+        let mut x = Vector::new(rows);
+
+        let mut sor = Sor::new(1.0, &matrix)?;
+        sor.with_level_schedule(SweepStrategy::LevelScheduled { threshold: 2 })?;
+        sor.preconditioning(&v, &mut x)?;
+
+        assert_relative_eq!(
+            x,
+            Vector::from(vec![1.0; 6]),
             epsilon = 1E-10,
             max_relative = 1E-6
         );
