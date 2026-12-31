@@ -10,8 +10,8 @@ impl Idendity {
 }
 
 impl Preconditioner for Idendity {
-    fn label(&self) -> &'static str {
-        "without preconditioner"
+    fn label(&self) -> String {
+        "without preconditioner".to_string()
     }
 
     fn preconditioning(&self, v: &[f64], inplace: &mut [f64]) -> Result<(), Error> {

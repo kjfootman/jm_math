@@ -26,8 +26,8 @@ impl Jacobi {
 }
 
 impl Preconditioner for Jacobi {
-    fn label(&self) -> &'static str {
-        "with Jacobi preconditioner"
+    fn label(&self) -> String {
+        "with Jacobi preconditioner".to_string()
     }
 
     fn preconditioning(&self, v: &[f64], inplace: &mut [f64]) -> Result<(), Error> {

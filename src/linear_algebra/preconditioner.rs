@@ -8,7 +8,7 @@ pub use jacobi::Jacobi;
 pub use sor::Sor;
 
 pub trait Preconditioner {
-    fn label(&self) -> &'static str;
+    fn label(&self) -> String;
     fn preconditioning(&self, v: &[f64], inplace: &mut [f64]) -> Result<(), Error>;
 }
 

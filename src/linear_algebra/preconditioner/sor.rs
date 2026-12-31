@@ -11,6 +11,7 @@ use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
 // M = L + D / w
 pub struct Sor<'a> {
+    omega: f64,
     matrix: &'a CSRMatrix,
     scaled_inv_diag: Vec<f64>,
     lower_schedule: Option<LevelSchedule>,
@@ -36,6 +37,7 @@ impl<'a> Sor<'a> {
         });
 
         let sor = Self {
+            omega,
             matrix,
             scaled_inv_diag,
             lower_schedule: None,
@@ -45,9 +47,9 @@ impl<'a> Sor<'a> {
         Ok(sor)
     }
 
-    pub fn with_level_schedule(&mut self, strategy: SweepStrategy) -> Result<(), Error> {
+    // pub fn with_level_schedule(&mut self, strategy: SweepStrategy) -> Result<Self, Error> {
+    pub fn with_level_schedule(mut self, strategy: SweepStrategy) -> Result<Self, Error> {
         self.strategy = strategy;
-
         self.lower_schedule = match strategy {
             SweepStrategy::Sequential => None,
             SweepStrategy::LevelScheduled { .. } => {
@@ -57,15 +59,14 @@ impl<'a> Sor<'a> {
         };
 
         // Ok(self)
-        Ok(())
+        Ok(self)
     }
 
     /// Multi-threading forward sweeping 방법
     /// - level 당 행 수가 적으면 오히려 rayon 작업 분배 비용 증가로 연산 시간 증가
     fn forward_sweep_par(&self, b: &[f64], x: &mut [f64]) -> Result<(), Error> {
-        #[cfg(test)]
-        log::info!("forward_sweep_par");
-
+        // #[cfg(test)]
+        // log::debug!("forward_sweep_par");
         let matrix = self.matrix;
         let ia1 = matrix.row_ptr();
         let ja1 = matrix.col_indices();
@@ -147,9 +148,8 @@ impl<'a> Sor<'a> {
     /// Sequencial forward sweeping 방법
     /// - LevelSchedule 사용하지 않음
     fn forward_sweep(&self, b: &[f64], x: &mut [f64]) -> Result<(), Error> {
-        #[cfg(test)]
-        log::info!("forward_sweep");
-
+        // #[cfg(test)]
+        // log::info!("forward_sweep");
         let n = x.len();
         let ia1 = self.matrix.row_ptr();
         let ja1 = self.matrix.col_indices();
@@ -202,8 +202,8 @@ impl<'a> Sor<'a> {
 }
 
 impl<'a> Preconditioner for Sor<'a> {
-    fn label(&self) -> &'static str {
-        ""
+    fn label(&self) -> String {
+        format!("with SOR({:.1}) preconditioner", self.omega)
     }
 
     fn preconditioning(&self, v: &[f64], inplace: &mut [f64]) -> Result<(), Error> {
@@ -257,8 +257,8 @@ mod tests {
 
         //----------------------------- 테스트 1 -----------------------------
         // w = 1 결과 검증
-        let mut sor = Sor::new(1.0, &matrix)?;
-        sor.with_level_schedule(SweepStrategy::Sequential)?;
+        let sor = Sor::new(1.0, &matrix)?.with_level_schedule(SweepStrategy::Sequential)?;
+        // sor.with_level_schedule(SweepStrategy::Sequential)?;
         sor.preconditioning(&v, &mut x)?;
 
         assert_relative_eq!(
@@ -310,8 +310,8 @@ mod tests {
         let v = Vector::from(vec![4.0, 5.0, 9.0, 10.0, 14.0, 13.0]);
         let mut x = Vector::new(rows);
 
-        let mut sor = Sor::new(1.0, &matrix)?;
-        sor.with_level_schedule(SweepStrategy::LevelScheduled { threshold: 2 })?;
+        let sor = Sor::new(1.0, &matrix)?
+            .with_level_schedule(SweepStrategy::LevelScheduled { threshold: 2 })?;
         sor.preconditioning(&v, &mut x)?;
 
         assert_relative_eq!(
