@@ -66,7 +66,6 @@ impl<'a> Sor<'a> {
         #[cfg(test)]
         log::info!("forward_sweep_par");
 
-        // const PAR_THRESHOLD: usize = 128;
         let matrix = self.matrix;
         let ia1 = matrix.row_ptr();
         let ja1 = matrix.col_indices();
@@ -80,6 +79,7 @@ impl<'a> Sor<'a> {
             .as_ref()
             .ok_or_else(|| Error::ValueError("lower_schedule has not been initialized".into()))?;
 
+        // hybrid level scheduling을 위한 threshold 추출
         let SweepStrategy::LevelScheduled { threshold } = self.strategy else {
             return Err(Error::ValueError(
                 "LevelScheduled strategy is required".into(),
@@ -116,6 +116,7 @@ impl<'a> Sor<'a> {
 
                 let mut sum = s0 + s1 + s2 + s3;
 
+                // 나머지 요소 처리
                 while idx < row_end {
                     let col = *ja1.get_unchecked(idx) as usize;
                     let val = *al.get_unchecked(idx);
@@ -131,8 +132,7 @@ impl<'a> Sor<'a> {
         for range in level.windows(2) {
             let (start, end) = (range[0], range[1]);
 
-            // level 당 행 수가 threshold 보다 크면 into_par_iter() 적용
-            // 작으면 into_iter() 적용
+            // level 당 행 수가 threshold 보다 크면 into_par_iter() 적용 작으면 into_iter() 적용
             // Hybrid Scheduling
             if end - start >= threshold {
                 (start..end).into_par_iter().for_each(process_row);
@@ -255,7 +255,7 @@ mod tests {
         let v = Vector::from(vec![1.0, 9.0, 24.0]);
         let mut x = Vector::new(rows);
 
-        // SOR preconditioning 수행
+        //----------------------------- 테스트 1 -----------------------------
         // w = 1 결과 검증
         let mut sor = Sor::new(1.0, &matrix)?;
         sor.with_level_schedule(SweepStrategy::Sequential)?;
@@ -268,6 +268,7 @@ mod tests {
             max_relative = 1E-6
         );
 
+        //----------------------------- 테스트 2 -----------------------------
         // w = 1.2 결과 검증
         let v = Vector::from(vec![1.0 / 1.2, 4.0 + 5.0 / 1.2, 7.0 + 8.0 + 9.0 / 1.2]);
         let mut x = Vector::new(rows);
@@ -282,7 +283,8 @@ mod tests {
             max_relative = 1E-6
         );
 
-        // 6 x 6 행렬 테스트
+        //----------------------------- 테스트 3 -----------------------------
+        // 6 x 6 행렬 병렬 테스트
         let (rows, cols) = (6, 6);
         let row_ptr = vec![0, 1, 2, 5, 7, 10, 13];
         let col_indices = vec![0, 1, 0, 1, 2, 0, 3, 1, 2, 4, 3, 4, 5];
@@ -321,24 +323,4 @@ mod tests {
 
         Ok(())
     }
-
-    // #[test]
-    // fn sor_preconditioner() -> Result<(), Error> {
-    //     test_utils::init_env_logger();
-
-    //     let matrix = test_utils::asymm_4x4_csr()?;
-    //     let b = test_utils::source_for_unit_solution(&matrix);
-    //     let mut x = Vector::from(vec![0.0; b.len()]);
-    //     let preconditioner = Sor::new(1.0, &matrix)?;
-    //     let mut gmres = GmresBuilder::new()
-    //         .with_max_iter(50)
-    //         .with_restart(2)
-    //         .with_tolerance(1E-8)
-    //         .build();
-
-    //     gmres.solve(&matrix, &preconditioner, &b, &mut x)?;
-    //     log::debug!("debug test");
-
-    //     Ok(())
-    // }
 }
