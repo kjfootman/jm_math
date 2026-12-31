@@ -3,7 +3,7 @@ use crate::{
     linear_algebra::{
         level_schedule::LevelSchedule,
         matrix::csr::CSRMatrix,
-        preconditioner::Preconditioner,
+        preconditioner::{Preconditioner, SweepStrategy},
         simd::{self, SendPtr},
     },
 };
@@ -13,13 +13,14 @@ use rayon::iter::{IntoParallelIterator, ParallelIterator};
 pub struct Sor<'a> {
     matrix: &'a CSRMatrix,
     scaled_inv_diag: Vec<f64>,
-    lower_schedule: LevelSchedule,
+    lower_schedule: Option<LevelSchedule>,
+    strategy: SweepStrategy,
 }
 
 impl<'a> Sor<'a> {
     pub fn new(omega: f64, matrix: &'a CSRMatrix) -> Result<Self, Error> {
-        let depth = matrix.compute_lower_depth()?;
-        let lower_schedule = LevelSchedule::build(&depth)?;
+        // let depth = matrix.compute_lower_depth()?;
+        // let lower_schedule = LevelSchedule::build(&depth)?;
         let diag_ptr = matrix.diag_ptr().ok_or_else(|| {
             Error::ValueError("The diagonal pointer has not been initialized".into())
         })?;
@@ -37,27 +38,50 @@ impl<'a> Sor<'a> {
         let sor = Self {
             matrix,
             scaled_inv_diag,
-            lower_schedule,
+            lower_schedule: None,
+            strategy: SweepStrategy::default(),
         };
 
         Ok(sor)
     }
 
+    pub fn with_level_schedule(&mut self, strategy: SweepStrategy) -> Result<(), Error> {
+        self.strategy = strategy;
+
+        self.lower_schedule = match strategy {
+            SweepStrategy::Sequential => None,
+            SweepStrategy::LevelScheduled { .. } => {
+                let depth = self.matrix.compute_lower_depth()?;
+                Some(LevelSchedule::build(&depth)?)
+            }
+        };
+
+        // Ok(self)
+        Ok(())
+    }
+
     /// Multi-threading forward sweeping 방법
     /// - level 당 행 수가 적으면 오히려 rayon 작업 분배 비용 증가로 연산 시간 증가
     fn forward_sweep_par(&self, b: &[f64], x: &mut [f64]) -> Result<(), Error> {
-        // let n = x.len();
+        #[cfg(test)]
+        log::info!("forward_sweep_par");
+
         const PAR_THRESHOLD: usize = 128;
-        let ia1 = self.matrix.row_ptr();
-        let ja1 = self.matrix.col_indices();
-        let diag_ptr = self
-            .matrix
+        let matrix = self.matrix;
+        let ia1 = matrix.row_ptr();
+        let ja1 = matrix.col_indices();
+        let diag_ptr = matrix
             .diag_ptr()
             .ok_or_else(|| Error::ValueError("Diagonal pointer has not been initialized".into()))?;
-        let al = self.matrix.values();
+        let al = matrix.values();
         let scaled_inv_diag = self.scaled_inv_diag();
-        let level = self.lower_schedule.level_ptr();
-        let q = self.lower_schedule.permutation();
+        let lower_schedule = self
+            .lower_schedule
+            .as_ref()
+            .ok_or_else(|| Error::ValueError("lower_schedule has not been initialized".into()))?;
+
+        let level = lower_schedule.level_ptr();
+        let q = lower_schedule.permutation();
         let x_ptr = SendPtr(x.as_mut_ptr());
 
         // 행 계산 커널
@@ -118,6 +142,9 @@ impl<'a> Sor<'a> {
     /// Sequencial forward sweeping 방법
     /// - LevelSchedule 사용하지 않음
     fn forward_sweep(&self, b: &[f64], x: &mut [f64]) -> Result<(), Error> {
+        #[cfg(test)]
+        log::info!("forward_sweep");
+
         let n = x.len();
         let ia1 = self.matrix.row_ptr();
         let ja1 = self.matrix.col_indices();
@@ -175,8 +202,10 @@ impl<'a> Preconditioner for Sor<'a> {
     }
 
     fn preconditioning(&self, v: &[f64], inplace: &mut [f64]) -> Result<(), Error> {
-        // self.forward_sweep(v, inplace)?;
-        self.forward_sweep_par(v, inplace)?;
+        match self.strategy {
+            SweepStrategy::Sequential => self.forward_sweep(v, inplace)?,
+            SweepStrategy::LevelScheduled { .. } => self.forward_sweep_par(v, inplace)?,
+        }
         Ok(())
     }
 }
@@ -188,15 +217,16 @@ mod tests {
         error::Error,
         linear_algebra::{
             matrix::csr::{CSRMatrixArgs, find_diag_ptr},
-            // msolver::{GmresBuilder, MSolver},
-            // preconditioner as pc,
             vector::Vector,
         },
+        test_utils,
     };
     use approx::assert_relative_eq;
 
     #[test]
     fn forward_sweep() -> Result<(), Error> {
+        test_utils::init_env_logger();
+
         // Sor::forward_sweep 테스트
         // M ^ -1 * v 결과가 [1.0, 1.0, 1.0]이 되도록 테스트 문제 설정
         let (rows, cols) = (3, 3);
@@ -221,7 +251,8 @@ mod tests {
         let mut x = Vector::new(rows);
 
         // SOR preconditioning 수행
-        let sor = Sor::new(1.0, &matrix)?;
+        let mut sor = Sor::new(1.0, &matrix)?;
+        sor.with_level_schedule(SweepStrategy::Sequential)?;
         sor.preconditioning(&v, &mut x)?;
 
         // 결과 검증
